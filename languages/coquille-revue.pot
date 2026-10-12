@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-12T20:41:34+00:00\n"
+"POT-Creation-Date: 2026-10-12T21:35:59+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: coquille-revue\n"
@@ -39,281 +39,281 @@ msgstr ""
 msgid "https://atelier4fdigital.com"
 msgstr ""
 
-#: coquille-revue.php:366
-#: coquille-revue.php:528
+#: coquille-revue.php:379
+#: coquille-revue.php:541
 msgid "Selected text"
 msgstr ""
 
 #. translators: 1: width of the selected area in pixels, 2: its height in pixels
-#: coquille-revue.php:368
+#: coquille-revue.php:381
 #, php-format
 msgid "Selected area (%1$s×%2$s)"
 msgstr ""
 
 #. translators: %s: quoted text; use the quotation marks of your language
-#: coquille-revue.php:370
+#: coquille-revue.php:383
 #, php-format
 msgctxt "quoted text"
 msgid "“%s”"
 msgstr ""
 
 #. translators: 1: CSS selector of the selected area, 2: text found in the area
-#: coquille-revue.php:372
+#: coquille-revue.php:385
 #, php-format
 msgid "%1$s — “%2$s”"
 msgstr ""
 
-#: coquille-revue.php:373
-#: coquille-revue.php:553
+#: coquille-revue.php:386
+#: coquille-revue.php:566
 msgid "Send"
 msgstr ""
 
-#: coquille-revue.php:374
+#: coquille-revue.php:387
 msgid "Sending…"
 msgstr ""
 
-#: coquille-revue.php:375
+#: coquille-revue.php:388
 msgid "Thank you, your suggestion has been sent"
 msgstr ""
 
-#: coquille-revue.php:376
+#: coquille-revue.php:389
 msgid "Invalid email address."
 msgstr ""
 
-#: coquille-revue.php:377
+#: coquille-revue.php:390
 msgid "Your text is too long."
 msgstr ""
 
-#: coquille-revue.php:378
+#: coquille-revue.php:391
 msgid "Too many submissions for now, please try again in a few minutes."
 msgstr ""
 
-#: coquille-revue.php:379
+#: coquille-revue.php:392
 msgid "Log in to suggest a correction."
 msgstr ""
 
-#: coquille-revue.php:380
+#: coquille-revue.php:393
 msgid "You are not allowed to suggest a correction."
 msgstr ""
 
 #. translators: %s: HTTP status code
-#: coquille-revue.php:382
+#: coquille-revue.php:395
 #, php-format
 msgid "Sending failed (error %s)."
 msgstr ""
 
-#: coquille-revue.php:389
+#: coquille-revue.php:402
 msgctxt "type of remark"
 msgid "Correction"
 msgstr ""
 
-#: coquille-revue.php:390
+#: coquille-revue.php:403
 msgctxt "type of remark"
 msgid "Suggestion"
 msgstr ""
 
-#: coquille-revue.php:391
+#: coquille-revue.php:404
 msgctxt "type of remark"
 msgid "Question"
 msgstr ""
 
-#: coquille-revue.php:428
+#: coquille-revue.php:441
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: coquille-revue.php:431
+#: coquille-revue.php:444
 msgid "Your suggestion is saved with your account name."
 msgstr ""
 
-#: coquille-revue.php:433
+#: coquille-revue.php:446
 msgid "Name and email are optional. The email is only used to let you know when your suggestion is applied, then it is deleted."
 msgstr ""
 
-#: coquille-revue.php:435
+#: coquille-revue.php:448
 msgid "Name is optional."
 msgstr ""
 
 #. translators: %d: number of days
-#: coquille-revue.php:439
+#: coquille-revue.php:452
 #, php-format
 msgid "The IP address is kept for %d day to fight spam."
 msgid_plural "The IP address is kept for %d days to fight spam."
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:441
+#: coquille-revue.php:454
 msgid "Suggestions may be processed with an AI assistant."
 msgstr ""
 
-#: coquille-revue.php:460
-#: coquille-revue.php:509
+#: coquille-revue.php:473
+#: coquille-revue.php:522
 msgid "Review mode"
 msgstr ""
 
-#: coquille-revue.php:469
+#: coquille-revue.php:482
 msgid "Help us improve this page"
 msgstr ""
 
-#: coquille-revue.php:470
+#: coquille-revue.php:483
 msgid "Spotted a typo, some wording to rephrase or an area to improve? Turn on review mode to leave us a suggestion right on the page."
 msgstr ""
 
 #. translators: %s: the keys of the keyboard shortcut
-#: coquille-revue.php:475
+#: coquille-revue.php:488
 #, php-format
 msgid "Keyboard shortcut: %s"
 msgstr ""
 
-#: coquille-revue.php:476
+#: coquille-revue.php:489
 msgctxt "keyboard key"
 msgid "Shift"
 msgstr ""
 
-#: coquille-revue.php:480
+#: coquille-revue.php:493
 msgid "Start reviewing"
 msgstr ""
 
 #. translators: 1: plugin name, 2: author name, linked to the author's website
-#: coquille-revue.php:486
-#: coquille-revue.php:2924
+#: coquille-revue.php:499
+#: coquille-revue.php:3081
 #, php-format
 msgid "%1$s plugin · by %2$s"
 msgstr ""
 
-#: coquille-revue.php:497
+#: coquille-revue.php:510
 msgid "Review toolbar"
 msgstr ""
 
 #. translators: %s: display name of the logged-in user
-#: coquille-revue.php:504
+#: coquille-revue.php:517
 #, php-format
 msgid "Review mode — logged in as %s"
 msgstr ""
 
-#: coquille-revue.php:514
+#: coquille-revue.php:527
 msgid "Select some text"
 msgstr ""
 
 #. translators: %s: "click and drag", shown as a key combination
-#: coquille-revue.php:517
+#: coquille-revue.php:530
 #, php-format
 msgid "or %s over an area"
 msgstr ""
 
-#: coquille-revue.php:518
+#: coquille-revue.php:531
 msgid "click and drag"
 msgstr ""
 
-#: coquille-revue.php:520
+#: coquille-revue.php:533
 msgid "With the keyboard: select the text, then press Enter"
 msgstr ""
 
-#: coquille-revue.php:522
+#: coquille-revue.php:535
 msgctxt "leave review mode"
 msgid "Stop"
 msgstr ""
 
-#: coquille-revue.php:529
+#: coquille-revue.php:542
 msgid "Close"
 msgstr ""
 
-#: coquille-revue.php:534
-#: coquille-revue.php:535
+#: coquille-revue.php:547
+#: coquille-revue.php:548
 msgid "Your name (optional)"
 msgstr ""
 
-#: coquille-revue.php:537
-#: coquille-revue.php:538
+#: coquille-revue.php:550
+#: coquille-revue.php:551
 msgid "Your email (optional)"
 msgstr ""
 
-#: coquille-revue.php:542
+#: coquille-revue.php:555
 msgid "Privacy"
 msgstr ""
 
-#: coquille-revue.php:543
+#: coquille-revue.php:556
 msgid "Your suggestion"
 msgstr ""
 
-#: coquille-revue.php:544
+#: coquille-revue.php:557
 msgid "Your suggestion…"
 msgstr ""
 
-#: coquille-revue.php:545
+#: coquille-revue.php:558
 msgid "Enter to send · Shift+Enter for a new line · Esc to cancel"
 msgstr ""
 
-#: coquille-revue.php:545
+#: coquille-revue.php:558
 msgid "Press Enter or the Send button to send"
 msgstr ""
 
-#: coquille-revue.php:546
+#: coquille-revue.php:559
 msgid "Type of remark"
 msgstr ""
 
-#: coquille-revue.php:554
+#: coquille-revue.php:567
 msgid "Cancel"
 msgstr ""
 
-#: coquille-revue.php:600
-#: coquille-revue.php:612
+#: coquille-revue.php:613
+#: coquille-revue.php:625
 msgid "You must be logged in to do this."
 msgstr ""
 
-#: coquille-revue.php:603
-#: coquille-revue.php:615
-#: coquille-revue.php:1190
-#: coquille-revue.php:1212
-#: coquille-revue.php:1226
+#: coquille-revue.php:616
+#: coquille-revue.php:628
+#: coquille-revue.php:1203
+#: coquille-revue.php:1225
 #: coquille-revue.php:1239
-#: coquille-revue.php:1258
-#: coquille-revue.php:1284
-#: coquille-revue.php:1303
+#: coquille-revue.php:1252
+#: coquille-revue.php:1271
+#: coquille-revue.php:1297
+#: coquille-revue.php:1316
 msgid "Sorry, you are not allowed to do this."
 msgstr ""
 
-#: coquille-revue.php:752
+#: coquille-revue.php:765
 msgid "Suspicious request."
 msgstr ""
 
 #. translators: %s: technical name of the field (originalText or suggestion)
-#: coquille-revue.php:759
+#: coquille-revue.php:772
 #, php-format
 msgid "The %s field is too short."
 msgstr ""
 
-#: coquille-revue.php:766
+#: coquille-revue.php:779
 msgid "Invalid page address."
 msgstr ""
 
-#: coquille-revue.php:775
+#: coquille-revue.php:788
 msgid "Characters not allowed."
 msgstr ""
 
-#: coquille-revue.php:785
+#: coquille-revue.php:798
 msgid "Invalid position in the page."
 msgstr ""
 
-#: coquille-revue.php:805
+#: coquille-revue.php:818
 msgid "Too many submissions, please try again later."
 msgstr ""
 
-#: coquille-revue.php:854
+#: coquille-revue.php:867
 msgid "The annotation could not be saved."
 msgstr ""
 
-#: coquille-revue.php:958
-#: coquille-revue.php:2615
+#: coquille-revue.php:971
+#: coquille-revue.php:2749
 msgid "Invalid status."
 msgstr ""
 
-#: coquille-revue.php:963
-#: coquille-revue.php:2616
+#: coquille-revue.php:976
+#: coquille-revue.php:2750
 msgid "Annotation not found."
 msgstr ""
 
 #. translators: 1: number of new annotations, 2: site name
-#: coquille-revue.php:1021
+#: coquille-revue.php:1034
 #, php-format
 msgid "[Coquille Revue] %1$d new annotation on %2$s"
 msgid_plural "[Coquille Revue] %1$d new annotations on %2$s"
@@ -321,440 +321,462 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of new annotations
-#: coquille-revue.php:1023
+#: coquille-revue.php:1036
 #, php-format
 msgid "%d new annotation to review."
 msgid_plural "%d new annotations to review."
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:1053
+#: coquille-revue.php:1066
 msgid "Hello,"
 msgstr ""
 
 #. translators: 1: date of the suggestion, 2: site name
-#: coquille-revue.php:1055
+#: coquille-revue.php:1068
 #, php-format
 msgid "The suggestion you left on %1$s on the site “%2$s” has been applied. Thank you for your review, it really helps."
 msgstr ""
 
-#: coquille-revue.php:1057
+#: coquille-revue.php:1070
 msgid "If you did not make this suggestion, please ignore this message."
 msgstr ""
 
 #. translators: %s: site name
-#: coquille-revue.php:1059
+#: coquille-revue.php:1072
 #, php-format
 msgid "The %s team"
 msgstr ""
 
 #. translators: %s: site name
-#: coquille-revue.php:1065
+#: coquille-revue.php:1078
 #, php-format
 msgid "[%s] Your suggestion has been applied, thank you!"
 msgstr ""
 
 #. translators: %d: number of days
-#: coquille-revue.php:1084
+#: coquille-revue.php:1097
 #, php-format
 msgid "The IP address is used to limit spam and is deleted after %d day."
 msgid_plural "The IP address is used to limit spam and is deleted after %d days."
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:1087
+#: coquille-revue.php:1100
 msgid "When a visitor suggests a correction with the Coquille Revue proofreading tool, we store the text concerned and the suggestion, the page address, their name and email address if they give them (optional), and their IP address."
 msgstr ""
 
-#: coquille-revue.php:1088
+#: coquille-revue.php:1101
 msgid "The text, the suggestion and the name are visible to the editors and administrators of the site; the email and the IP address to administrators only. To apply the corrections, the text, the suggestion and the name may be sent to an artificial intelligence assistant (for example Claude, by Anthropic); the email and the IP address never are."
 msgstr ""
 
 #. translators: %d: number of months
-#: coquille-revue.php:1090
+#: coquille-revue.php:1103
 #, php-format
 msgid "The email is only used to let the person know when their suggestion is applied: it is deleted, along with the name, within a day after the suggestion is processed, and after %d month at the latest."
 msgid_plural "The email is only used to let the person know when their suggestion is applied: it is deleted, along with the name, within a day after the suggestion is processed, and after %d months at the latest."
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:1094
+#: coquille-revue.php:1107
 msgid "When a visitor suggests a correction with the Coquille Revue proofreading tool, we store the text concerned and the suggestion, the page address, their name if they give it (optional), and their IP address."
 msgstr ""
 
-#: coquille-revue.php:1095
+#: coquille-revue.php:1108
 msgid "The text, the suggestion and the name are visible to the editors and administrators of the site; the IP address to administrators only. To apply the corrections, the text, the suggestion and the name may be sent to an artificial intelligence assistant (for example Claude, by Anthropic); the IP address never is."
 msgstr ""
 
 #. translators: %d: number of months
-#: coquille-revue.php:1097
+#: coquille-revue.php:1110
 #, php-format
 msgid "The name is deleted within a day after the suggestion is processed, and after %d month at the latest."
 msgid_plural "The name is deleted within a day after the suggestion is processed, and after %d months at the latest."
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:1131
+#: coquille-revue.php:1144
 msgid "Proofreading suggestions"
 msgstr ""
 
-#: coquille-revue.php:1134
-#: coquille-revue.php:1332
-#: coquille-revue.php:2851
+#: coquille-revue.php:1147
+#: coquille-revue.php:1345
+#: coquille-revue.php:3008
 msgid "Page"
 msgstr ""
 
-#: coquille-revue.php:1135
-#: coquille-revue.php:1332
-#: coquille-revue.php:2852
+#: coquille-revue.php:1148
+#: coquille-revue.php:1345
+#: coquille-revue.php:3009
 msgid "Original text"
 msgstr ""
 
-#: coquille-revue.php:1136
-#: coquille-revue.php:1333
-#: coquille-revue.php:2853
+#: coquille-revue.php:1149
+#: coquille-revue.php:1346
+#: coquille-revue.php:3010
 msgctxt "proposed text"
 msgid "Suggestion"
 msgstr ""
 
-#: coquille-revue.php:1137
+#: coquille-revue.php:1150
 msgid "Name"
 msgstr ""
 
-#: coquille-revue.php:1138
+#: coquille-revue.php:1151
 msgid "Email"
 msgstr ""
 
-#: coquille-revue.php:1139
+#: coquille-revue.php:1152
 msgid "IP address"
 msgstr ""
 
-#: coquille-revue.php:1140
-#: coquille-revue.php:1333
-#: coquille-revue.php:2857
+#: coquille-revue.php:1153
+#: coquille-revue.php:1346
+#: coquille-revue.php:3014
 msgid "Date"
 msgstr ""
 
-#: coquille-revue.php:1159
+#: coquille-revue.php:1172
 msgid "Coquille Revue: the text of the suggestions is kept, with no link to the person anymore."
 msgstr ""
 
-#: coquille-revue.php:1332
+#: coquille-revue.php:1345
 msgid "Mode"
 msgstr ""
 
-#: coquille-revue.php:1332
-#: coquille-revue.php:2854
+#: coquille-revue.php:1345
+#: coquille-revue.php:3011
 msgid "Type"
 msgstr ""
 
-#: coquille-revue.php:1333
-#: coquille-revue.php:2855
+#: coquille-revue.php:1346
+#: coquille-revue.php:3012
 msgid "Author"
 msgstr ""
 
-#: coquille-revue.php:1333
-#: coquille-revue.php:2856
+#: coquille-revue.php:1346
+#: coquille-revue.php:3013
 msgid "Status"
 msgstr ""
 
-#: coquille-revue.php:1770
+#: coquille-revue.php:1783
 msgid "(area without text)"
 msgstr ""
 
-#: coquille-revue.php:1778
+#: coquille-revue.php:1791
 msgid "Anonymous"
 msgstr ""
 
-#: coquille-revue.php:2528
+#: coquille-revue.php:2662
 msgctxt "set the status"
 msgid "Pending"
 msgstr ""
 
-#: coquille-revue.php:2529
+#: coquille-revue.php:2663
 msgctxt "set the status"
 msgid "In progress"
 msgstr ""
 
-#: coquille-revue.php:2530
+#: coquille-revue.php:2664
 msgctxt "set the status"
 msgid "Applied"
 msgstr ""
 
-#: coquille-revue.php:2531
+#: coquille-revue.php:2665
 msgctxt "set the status"
 msgid "Rejected"
 msgstr ""
 
-#: coquille-revue.php:2532
+#: coquille-revue.php:2666
 msgctxt "set the status"
 msgid "Archive"
 msgstr ""
 
-#: coquille-revue.php:2544
+#: coquille-revue.php:2678
 msgctxt "set the status back to pending"
 msgid "Restore"
 msgstr ""
 
-#: coquille-revue.php:2552
+#: coquille-revue.php:2686
 msgid "A thank-you email will be sent to the contributor. Continue?"
 msgstr ""
 
-#: coquille-revue.php:2576
+#: coquille-revue.php:2710
 msgctxt "annotation status"
 msgid "Pending"
 msgstr ""
 
-#: coquille-revue.php:2577
+#: coquille-revue.php:2711
 msgctxt "annotation status"
 msgid "In progress"
 msgstr ""
 
-#: coquille-revue.php:2578
+#: coquille-revue.php:2712
 msgctxt "annotation status"
 msgid "Applied"
 msgstr ""
 
-#: coquille-revue.php:2579
+#: coquille-revue.php:2713
 msgctxt "annotation status"
 msgid "Rejected"
 msgstr ""
 
-#: coquille-revue.php:2580
+#: coquille-revue.php:2714
 msgctxt "annotation status"
 msgid "Archived"
 msgstr ""
 
-#: coquille-revue.php:2584
+#: coquille-revue.php:2718
 msgid "web address"
 msgstr ""
 
-#: coquille-revue.php:2585
+#: coquille-revue.php:2719
 msgid "code or command"
 msgstr ""
 
-#: coquille-revue.php:2586
+#: coquille-revue.php:2720
 msgid "invisible characters"
 msgstr ""
 
-#: coquille-revue.php:2587
+#: coquille-revue.php:2721
 msgid "mixed alphabets"
 msgstr ""
 
-#: coquille-revue.php:2588
+#: coquille-revue.php:2722
 msgid "instruction or authority"
 msgstr ""
 
-#: coquille-revue.php:2589
+#: coquille-revue.php:2723
 msgid "added sentence"
 msgstr ""
 
-#: coquille-revue.php:2590
+#: coquille-revue.php:2724
 msgid "added symbols"
 msgstr ""
 
-#: coquille-revue.php:2591
+#: coquille-revue.php:2725
 msgid "unreadable text"
 msgstr ""
 
 #. translators: date and time format of the annotation table, see https://www.php.net/manual/datetime.format.php
-#: coquille-revue.php:2594
+#: coquille-revue.php:2728
 msgctxt "annotation table date format"
 msgid "Y/m/d g:i a"
 msgstr ""
 
-#: coquille-revue.php:2602
+#: coquille-revue.php:2736
 msgid "All annotations of this site have been deleted."
 msgstr ""
 
-#: coquille-revue.php:2603
+#: coquille-revue.php:2737
 msgid "Nothing was deleted: tick the confirmation box next to the “Delete all” button."
 msgstr ""
 
-#: coquille-revue.php:2604
+#: coquille-revue.php:2738
 msgid "Public mode is on: any visitor can now annotate."
 msgstr ""
 
-#: coquille-revue.php:2605
+#: coquille-revue.php:2739
 msgid "Private mode is on: only logged-in users (contributors and above) can annotate."
 msgstr ""
 
 #. translators: 1: name of the constant, 2: name of the configuration file
-#: coquille-revue.php:2607
+#: coquille-revue.php:2741
 #, php-format
 msgid "The mode is locked by %1$s in %2$s. Remove the constant to switch it from this page."
 msgstr ""
 
-#: coquille-revue.php:2608
+#: coquille-revue.php:2742
 msgid "Mode of this site saved."
 msgstr ""
 
-#: coquille-revue.php:2609
+#: coquille-revue.php:2743
 msgid "Network settings saved."
 msgstr ""
 
-#: coquille-revue.php:2610
+#: coquille-revue.php:2744
 msgid "Invalid mode: nothing was changed."
 msgstr ""
 
-#: coquille-revue.php:2611
+#: coquille-revue.php:2745
 msgid "Status updated."
 msgstr ""
 
 #. translators: %d: maximum number of thank-you emails per day for the site
-#: coquille-revue.php:2613
+#: coquille-revue.php:2747
 #, php-format
 msgid "Status updated, but the thank-you email was not sent: the daily limit is reached (one email per address, %d per site)."
 msgstr ""
 
-#: coquille-revue.php:2614
+#: coquille-revue.php:2748
 msgid "Status updated, but the thank-you email could not be sent: check the email sending of the site."
 msgstr ""
 
-#: coquille-revue.php:2617
+#: coquille-revue.php:2751
 msgid "Settings saved."
 msgstr ""
 
-#: coquille-revue.php:2628
-#: coquille-revue.php:2634
-#: coquille-revue.php:2692
-#: coquille-revue.php:2707
+#: coquille-revue.php:2762
+#: coquille-revue.php:2768
+#: coquille-revue.php:2826
+#: coquille-revue.php:2841
+#: coquille-revue.php:2862
 msgid "Private mode"
 msgstr ""
 
-#: coquille-revue.php:2628
-#: coquille-revue.php:2641
-#: coquille-revue.php:2691
-#: coquille-revue.php:2707
+#: coquille-revue.php:2762
+#: coquille-revue.php:2775
+#: coquille-revue.php:2825
+#: coquille-revue.php:2841
+#: coquille-revue.php:2862
 msgid "Public mode"
 msgstr ""
 
 #. translators: %s: "Private mode", in bold
-#: coquille-revue.php:2633
+#: coquille-revue.php:2767
 #, php-format
 msgid "%s — only logged-in users (contributors and above) can annotate."
 msgstr ""
 
 #. translators: 1: "Public mode", in bold, 2: submissions per IP address, 3: number of minutes, 4: submissions per IP address and per hour, 5: anonymous submissions per hour for the site
-#: coquille-revue.php:2640
+#: coquille-revue.php:2774
 #, php-format
 msgid "%1$s — any visitor can annotate (per IP address, at most %2$d submissions in %3$d minutes and %4$d per hour; %5$d anonymous submissions per hour for the site; honeypot field against bots)."
 msgstr ""
 
 #. translators: %s: name of the configuration file
-#: coquille-revue.php:2652
+#: coquille-revue.php:2786
 #, php-format
 msgid "Locked by %s"
 msgstr ""
 
-#: coquille-revue.php:2661
+#: coquille-revue.php:2795
 msgid "Switch to public mode"
 msgstr ""
 
-#: coquille-revue.php:2661
+#: coquille-revue.php:2795
 msgid "Switch to private mode"
 msgstr ""
 
 #. translators: %s: "Private mode" or "Public mode", the default mode of the network
-#: coquille-revue.php:2668
+#: coquille-revue.php:2802
 #, php-format
 msgid "Chosen for this site (network default: %s)"
 msgstr ""
 
-#: coquille-revue.php:2672
+#: coquille-revue.php:2806
 msgid "Network default, inherited by this site"
 msgstr ""
 
-#: coquille-revue.php:2675
+#: coquille-revue.php:2809
 msgid "Set by the network administrator"
 msgstr ""
 
-#: coquille-revue.php:2687
+#: coquille-revue.php:2821
 msgid "Mode of this site"
 msgstr ""
 
 #. translators: %s: "Private mode" or "Public mode", the default mode of the network
-#: coquille-revue.php:2690
+#: coquille-revue.php:2824
 #, php-format
 msgid "Inherit the network default (%s)"
 msgstr ""
 
-#: coquille-revue.php:2698
+#: coquille-revue.php:2832
 msgid "Save the mode of this site"
 msgstr ""
 
-#: coquille-revue.php:2705
+#: coquille-revue.php:2839
 msgid "Network settings"
 msgstr ""
 
-#: coquille-revue.php:2706
+#: coquille-revue.php:2840
 msgid "Default mode of the sites"
 msgstr ""
 
-#: coquille-revue.php:2714
+#: coquille-revue.php:2848
 msgid "Let the administrators of each site choose the mode of their own site. Turning this off keeps the modes they already chose."
 msgstr ""
 
-#: coquille-revue.php:2717
+#. translators: %d: number of sites
+#: coquille-revue.php:2855
+#, php-format
+msgid "%d site has its own mode and does not follow this default:"
+msgid_plural "%d sites have their own mode and do not follow this default:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: coquille-revue.php:2867
+msgid "Every site follows this default."
+msgstr ""
+
+#. translators: %d: number of sites
+#: coquille-revue.php:2871
+#, php-format
+msgid "Only the first %d site of the network was checked."
+msgid_plural "Only the first %d sites of the network were checked."
+msgstr[0] ""
+msgstr[1] ""
+
+#: coquille-revue.php:2874
 msgid "Save the network settings"
 msgstr ""
 
-#: coquille-revue.php:2727
+#: coquille-revue.php:2884
 msgid "Settings for this site"
 msgstr ""
 
 #. translators: 1: "Thank-you email", in bold, 2: maximum number of emails per day
-#: coquille-revue.php:2733
+#: coquille-revue.php:2890
 #, php-format
 msgid "%1$s: ask visitors for their email (optional) and let contributors know when their suggestion is applied (at most %2$d emails per day, one per address)."
 msgstr ""
 
-#: coquille-revue.php:2734
+#: coquille-revue.php:2891
 msgid "Thank-you email"
 msgstr ""
 
 #. translators: 1: "Credit", in bold, 2: author name
-#: coquille-revue.php:2743
+#: coquille-revue.php:2900
 #, php-format
 msgid "%1$s: show “Coquille Revue plugin · by %2$s” and a link to their website in the information popover of the pencil button."
 msgstr ""
 
-#: coquille-revue.php:2744
+#: coquille-revue.php:2901
 msgid "Credit"
 msgstr ""
 
-#: coquille-revue.php:2749
+#: coquille-revue.php:2906
 msgid "Save"
 msgstr ""
 
-#: coquille-revue.php:2755
+#: coquille-revue.php:2912
 msgid "Apply the corrections with Claude Code"
 msgstr ""
 
 #. translators: %s: the Claude Code command
-#: coquille-revue.php:2758
+#: coquille-revue.php:2915
 #, php-format
 msgid "Install the Coquille Revue plugin for Claude Code once, then run %s in the folder of the site. It works through WP-CLI (locally or over SSH): no password to create. Each correction is shown to you before it is applied, and waits for your approval."
 msgstr ""
 
-#: coquille-revue.php:2785
+#: coquille-revue.php:2942
 msgid "Export this tab:"
 msgstr ""
 
-#: coquille-revue.php:2787
+#: coquille-revue.php:2944
 msgid "CSV (spreadsheet)"
 msgstr ""
 
-#: coquille-revue.php:2788
+#: coquille-revue.php:2945
 msgid "JSON (Claude Code)"
 msgstr ""
 
-#: coquille-revue.php:2789
+#: coquille-revue.php:2946
 msgid "Markdown (reading)"
 msgstr ""
 
 #. translators: %s: number of annotations
-#: coquille-revue.php:2805
+#: coquille-revue.php:2962
 #, php-format
 msgid "Permanently delete the %s annotation of this site (cannot be undone)"
 msgid_plural "Permanently delete the %s annotations of this site (cannot be undone)"
@@ -762,49 +784,49 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: number of annotations
-#: coquille-revue.php:2810
+#: coquille-revue.php:2967
 #, php-format
 msgid "Delete all (%s)"
 msgstr ""
 
-#: coquille-revue.php:2819
+#: coquille-revue.php:2976
 msgid "REST API endpoint:"
 msgstr ""
 
 #. translators: %s: number of annotations
-#: coquille-revue.php:2832
+#: coquille-revue.php:2989
 #, php-format
 msgid "%s annotation"
 msgid_plural "%s annotations"
 msgstr[0] ""
 msgstr[1] ""
 
-#: coquille-revue.php:2844
+#: coquille-revue.php:3001
 msgid "No annotations with this status."
 msgstr ""
 
-#: coquille-revue.php:2850
+#: coquille-revue.php:3007
 msgid "ID"
 msgstr ""
 
-#: coquille-revue.php:2858
+#: coquille-revue.php:3015
 msgid "Actions"
 msgstr ""
 
-#: coquille-revue.php:2889
+#: coquille-revue.php:3046
 msgid "Alerts:"
 msgstr ""
 
-#: coquille-revue.php:2898
+#: coquille-revue.php:3055
 msgctxt "annotation mode"
 msgid "area"
 msgstr ""
 
-#: coquille-revue.php:2898
+#: coquille-revue.php:3055
 msgctxt "annotation mode"
 msgid "text"
 msgstr ""
 
-#: coquille-revue.php:2902
+#: coquille-revue.php:3059
 msgid "not logged in"
 msgstr ""

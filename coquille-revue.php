@@ -62,6 +62,18 @@ function coquille_revue_login_mode_source() {
 function coquille_revue_site_admins_choose_mode() {
     return (bool) get_site_option('coquille_revue_site_admins_choose_mode', 0);
 }
+// Sites that do not follow the network default, among the first COQUILLE_REVUE_MODE_SCAN_SITES of the network (by id):
+// [site id => public or private]. Listed to the super admin, whose network default does not change them.
+function coquille_revue_sites_with_own_mode() {
+    $modes = [];
+    foreach (get_sites(['fields' => 'ids', 'number' => COQUILLE_REVUE_MODE_SCAN_SITES, 'orderby' => 'id']) as $id) {
+        $mode = get_blog_option((int) $id, 'coquille_revue_site_mode');
+        if (in_array($mode, ['public', 'private'], true)) {
+            $modes[(int) $id] = $mode;
+        }
+    }
+    return $modes;
+}
 
 // Managing annotations (listing, changing a status, exporting): editors and above by default.
 function coquille_revue_manage_capability() {
@@ -106,6 +118,7 @@ const COQUILLE_REVUE_THANKS_PER_SITE        = 20;    // max thank-you emails per
 const COQUILLE_REVUE_STATUSES       = ['pending', 'in_progress', 'applied', 'rejected', 'archived'];
 const COQUILLE_REVUE_ADMIN_PER_PAGE = 50;
 const COQUILLE_REVUE_EXPORT_BATCH   = 500;   // exports read the database in batches of this size
+const COQUILLE_REVUE_MODE_SCAN_SITES = 500;  // network settings: sites checked for a mode of their own
 
 // Web address, even without "http": mailto:, tel:, data:, //host, www., known link shorteners (t.me, bit.ly…)
 // and bare domains with common extensions, with their path. Extensions that are also common words
@@ -2834,6 +2847,29 @@ function coquille_revue_admin_page() {
                 checked(coquille_revue_site_admins_choose_mode(), true, false),
                 esc_html__('Let the administrators of each site choose the mode of their own site. Turning this off keeps the modes they already chose.', 'coquille-revue')
             );
+            // Sites that this default does not change, whoever chose their mode: each link opens the page of the site,
+            // where its mode can be set back to inherit.
+            $own = coquille_revue_sites_with_own_mode();
+            if ($own) {
+                /* translators: %d: number of sites */
+                echo '<p>' . esc_html(sprintf(_n('%d site has its own mode and does not follow this default:', '%d sites have their own mode and do not follow this default:', count($own), 'coquille-revue'), count($own))) . '</p><ul class="coquille-revue-own-modes">';
+                foreach ($own as $id => $mode) {
+                    $site = get_site($id);
+                    printf(
+                        '<li><a href="%1$s">%2$s</a> — %3$s</li>',
+                        esc_url(get_admin_url($id, 'admin.php?page=coquille-revue')),
+                        esc_html($site->domain . $site->path),
+                        esc_html($mode === 'private' ? __('Private mode', 'coquille-revue') : __('Public mode', 'coquille-revue'))
+                    );
+                }
+                echo '</ul>';
+            } else {
+                echo '<p>' . esc_html__('Every site follows this default.', 'coquille-revue') . '</p>';
+            }
+            if ((int) get_sites(['count' => true]) > COQUILLE_REVUE_MODE_SCAN_SITES) {
+                /* translators: %d: number of sites */
+                echo '<p class="coquille-revue-muted">' . esc_html(sprintf(_n('Only the first %d site of the network was checked.', 'Only the first %d sites of the network were checked.', COQUILLE_REVUE_MODE_SCAN_SITES, 'coquille-revue'), COQUILLE_REVUE_MODE_SCAN_SITES)) . '</p>';
+            }
             echo '</fieldset>';
             echo '<button type="submit" class="button">' . esc_html__('Save the network settings', 'coquille-revue') . '</button>';
             echo '</form>';

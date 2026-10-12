@@ -241,6 +241,43 @@ class Test_Coquille_Revue_Login_Mode extends Coquille_Revue_Test_Case {
         $this->assertStringNotContainsString('coquille_revue_toggle_public', $html, 'the network form replaces the button');
     }
 
+    // The network default does not change the sites that chose their own mode: the super admin sees which ones they are,
+    // whoever chose it, with a link to the page of each site.
+    public function test_the_network_settings_list_the_sites_with_their_own_mode() {
+        $this->multisite_only();
+        $public  = self::factory()->blog->create(['path' => '/coquille-public/']);
+        $private = self::factory()->blog->create(['path' => '/coquille-private/']);
+        self::factory()->blog->create(['path' => '/coquille-inherit/']);
+        update_blog_option($public, 'coquille_revue_site_mode', 'public');
+        update_blog_option($private, 'coquille_revue_site_mode', 'private');
+        $this->assertSame([$public => 'public', $private => 'private'], coquille_revue_sites_with_own_mode());
+
+        $this->user('administrator', true);
+        $html = $this->page();
+        $this->assertStringContainsString('2 sites have their own mode and do not follow this default:', $html);
+        foreach ([$public => 'coquille-public/</a> — Public mode', $private => 'coquille-private/</a> — Private mode'] as $id => $text) {
+            $this->assertStringContainsString('<a href="' . esc_url(get_admin_url($id, 'admin.php?page=coquille-revue')) . '">', $html);
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('coquille-inherit/', $html);
+        $this->assertStringNotContainsString('Only the first', $html);
+
+        // Still listed once the administrators may no longer choose: their modes stay in force.
+        update_site_option('coquille_revue_site_admins_choose_mode', 0);
+        $this->assertStringContainsString('2 sites have their own mode', $this->page());
+
+        // Not shown to an administrator of a site, even allowed to choose its mode.
+        update_site_option('coquille_revue_site_admins_choose_mode', 1);
+        $this->user('administrator');
+        $this->assertStringNotContainsString('their own mode', $this->page());
+
+        delete_blog_option($public, 'coquille_revue_site_mode');
+        $this->user('administrator', true);
+        $this->assertStringContainsString('1 site has its own mode and does not follow this default:', $this->page());
+        delete_blog_option($private, 'coquille_revue_site_mode');
+        $this->assertStringContainsString('Every site follows this default.', $this->page());
+    }
+
     public function test_cli_status_reports_the_mode_and_its_source() {
         $this->multisite_only();
         $expected = [

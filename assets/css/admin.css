@@ -65,6 +65,13 @@
 .coquille-revue-admin .coquille-revue-mode-form select {
   max-width: 100%;
 }
+.coquille-revue-admin .coquille-revue-mode-form fieldset p {
+  margin: 4px 0 0;
+}
+.coquille-revue-admin .coquille-revue-own-modes {
+  list-style: disc;
+  margin: 0 0 0 20px;
+}
 
 /* Claude Code box */
 .coquille-revue-admin .coquille-revue-claude {
