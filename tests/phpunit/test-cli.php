@@ -1,6 +1,13 @@
 <?php
 // WP-CLI commands, through the stand-in of bootstrap.php. The refusals of "apply" are the last barrier between a
 // booby-trapped annotation and the site: each one is checked here.
+
+// A value stored by a plugin as an object of its own, with a property that get_object_vars() does not show.
+class Coquille_Revue_Test_Hidden_Text {
+    public $a    = 'Le chat';
+    protected $b = 'Le chat';
+}
+
 class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
 
     private $cwd;
@@ -37,6 +44,13 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
             return $e->getMessage();
         }
         return json_decode(implode("\n", WP_CLI::$output), true);
+    }
+
+    // The real run once the user approved the dry run: the same options, with the fingerprint of that dry run.
+    private function apply_approved($id, $assoc) {
+        $dry = $this->apply($id, $assoc + ['dry-run' => true]);
+        $this->assertIsArray($dry, is_string($dry) ? $dry : '');
+        return $this->apply($id, $assoc + ['expect' => $dry['fingerprint']]);
     }
 
     public function test_refusals_leave_the_content_unchanged() {
@@ -336,15 +350,141 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertSame($content, get_post($post)->post_content, 'dry run');
 
         $revisions = count(wp_get_post_revisions($post));
-        $report    = $this->apply($id, $on + ['occurrence' => '2']);
+        $report    = $this->apply_approved($id, $on + ['occurrence' => '2']);
         $this->assertTrue($report['applied']);
         $this->assertSame("Un : Bienvenu sur notre site.{$filler} Deux : Bienvenue sur notre site.{$filler} Trois : Bienvenu sur notre site.", get_post($post)->post_content);
         $this->assertGreaterThan($revisions, count(wp_get_post_revisions($post)), 'a revision is kept');
 
         // A single occurrence is number 1.
         $single = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site.']);
-        $this->assertTrue($this->apply($id, ['type' => 'post', 'ref' => (string) $single, 'occurrence' => '1'])['applied']);
+        $this->assertTrue($this->apply_approved($id, ['type' => 'post', 'ref' => (string) $single, 'occurrence' => '1'])['applied']);
         $this->assertSame('Bienvenue sur notre site.', get_post($single)->post_content);
+    }
+
+    // The number of an occurrence only holds in the content of its dry run: once another approved correction changed
+    // that content, the same number would land on another occurrence. --expect refuses it.
+    public function test_occurrence_needs_the_fingerprint_of_its_dry_run() {
+        $content = 'Le chat dort. Le chat mange. Le chat joue. Le chat part.';
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $chat    = $this->insert_annotation(['original_text' => 'Le chat', 'suggestion' => 'Le minou']);
+        $mange   = $this->insert_annotation(['original_text' => 'Le chat mange', 'suggestion' => 'Le chien mange']);
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+
+        $dry = $this->apply($chat, $on + ['occurrence' => '3', 'dry-run' => true]);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $dry['fingerprint']);
+        $this->assertSame($dry['fingerprint'], $this->apply($chat, $on + ['occurrence' => '3', 'dry-run' => true])['fingerprint'], 'same content, same fingerprint');
+        $this->assertStringContainsString('--occurrence needs --expect', $this->apply($chat, $on + ['occurrence' => '3']));
+        foreach (['', 'abc', strtoupper($dry['fingerprint']), $dry['fingerprint'] . '0', true, [$dry['fingerprint']]] as $value) {
+            $this->assertStringContainsString('--expect must be the fingerprint key of a dry run', $this->apply($chat, $on + ['occurrence' => '3', 'expect' => $value]), wp_json_encode($value));
+        }
+        // The fingerprint of another occurrence, of --all or of another text does not fit.
+        $second = $this->apply($chat, $on + ['occurrence' => '2', 'dry-run' => true])['fingerprint'];
+        $this->assertNotSame($dry['fingerprint'], $second);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($chat, $on + ['occurrence' => '3', 'expect' => $second]));
+        $this->assertStringContainsString('differ from the dry run', $this->apply($chat, $on + ['all' => true, 'expect' => $dry['fingerprint']]));
+        file_put_contents($this->work . '/.coquille-revue/replacement.txt', 'Le chaton');
+        $this->assertStringContainsString('differ from the dry run', $this->apply($chat, $on + ['occurrence' => '3', 'expect' => $dry['fingerprint'], 'text-file' => '.coquille-revue/replacement.txt']));
+        $this->assertSame($content, get_post($post)->post_content);
+
+        // Another approved correction changes the same content first: number 3 now points at "Le chat part".
+        $this->assertTrue($this->apply($mange, $on)['applied']);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($chat, $on + ['occurrence' => '3', 'expect' => $dry['fingerprint']]));
+        $this->assertStringContainsString('differ from the dry run', $this->apply($chat, $on + ['occurrence' => '3', 'expect' => $dry['fingerprint'], 'dry-run' => true]));
+        $this->assertSame('Le chat dort. Le chien mange. Le chat joue. Le chat part.', get_post($post)->post_content);
+
+        // A new dry run shows where number 3 now is, and its fingerprint applies it.
+        $again = $this->apply($chat, $on + ['occurrence' => '3', 'dry-run' => true]);
+        $this->assertSame(' part.', $again['target']['context_after']);
+        $this->assertTrue($this->apply($chat, $on + ['occurrence' => '3', 'expect' => $again['fingerprint']])['applied']);
+        $this->assertSame('Le chat dort. Le chien mange. Le chat joue. Le minou part.', get_post($post)->post_content);
+
+        // --expect also fits --all (which still works without it, as in 2.6.0).
+        $this->assertTrue($this->apply_approved($chat, $on + ['all' => true])['applied']);
+        $this->assertSame('Le minou dort. Le chien mange. Le minou joue. Le minou part.', get_post($post)->post_content);
+    }
+
+    // In a short text, every excerpt of each_occurrence is the same whole text: each_occurrence_detail tells the
+    // occurrences apart (position in characters, text around), and so does the target of --occurrence.
+    public function test_the_detail_tells_apart_the_occurrences_of_a_short_text() {
+        $content = 'Le chat dîne. Le chat mange. Le chat joue. Le chat part.';
+        $post    = self::factory()->post->create(['post_title' => $content]);
+        $id      = $this->insert_annotation(['original_text' => 'Le chat', 'suggestion' => 'Le minou']);
+        $on      = ['type' => 'post', 'ref' => (string) $post, 'field' => 'post_title'];
+
+        $report = $this->apply($id, $on + ['all' => true, 'dry-run' => true]);
+        $this->assertSame(array_fill(0, 4, $content), $report['each_occurrence'], 'the excerpts of 2.6.0, unchanged');
+        $this->assertSame([
+            ['n' => 1, 'offset' => 0, 'context_before' => '', 'match' => 'Le chat', 'context_after' => ' dîne. Le chat mange. Le chat joue. Le chat part.'],
+            ['n' => 2, 'offset' => 14, 'context_before' => 'Le chat dîne. ', 'match' => 'Le chat', 'context_after' => ' mange. Le chat joue. Le chat part.'],
+            ['n' => 3, 'offset' => 29, 'context_before' => 'Le chat dîne. Le chat mange. ', 'match' => 'Le chat', 'context_after' => ' joue. Le chat part.'],
+            ['n' => 4, 'offset' => 43, 'context_before' => 'Le chat dîne. Le chat mange. Le chat joue. ', 'match' => 'Le chat', 'context_after' => ' part.'],
+        ], $report['each_occurrence_detail']);
+
+        $report = $this->apply($id, $on + ['occurrence' => '3', 'dry-run' => true]);
+        $this->assertSame(['n' => 3, 'offset' => 29, 'context_before' => 'Le chat dîne. Le chat mange. ', 'match' => 'Le chat', 'context_after' => ' joue. Le chat part.', 'replacement' => 'Le minou'], $report['target']);
+        $this->assertSame($report['each_occurrence_detail'][2], array_diff_key($report['target'], ['replacement' => '']));
+
+        // 60 characters on each side at most.
+        $long = str_repeat('a', 70) . ' Le chat ' . str_repeat('b', 70) . ' Le chat';
+        $post = self::factory()->post->create(['post_title' => $long]);
+        $first = $this->apply($id, ['type' => 'post', 'ref' => (string) $post, 'field' => 'post_title', 'all' => true, 'dry-run' => true])['each_occurrence_detail'][0];
+        $this->assertSame([71, str_repeat('a', 59) . ' ', ' ' . str_repeat('b', 59)], [$first['offset'], $first['context_before'], $first['context_after']]);
+    }
+
+    // The page shows the same way a text stored with straight or typographic quotes (or &nbsp;): when the chosen content
+    // holds several of these forms, the user chooses the form, and each one is numbered on its own.
+    public function test_a_text_stored_in_several_forms_needs_a_form() {
+        $content = "L'été arrive. L’été arrive. L'été arrive.";
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $id      = $this->insert_annotation(['original_text' => 'L’été arrive', 'suggestion' => 'L’été est arrivé']);
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+
+        $this->assertStringContainsString('stored in several forms at this location (exact: 1, straight_quotes: 2)', $this->apply($id, $on));
+        $this->assertStringContainsString('several forms', $this->apply($id, $on + ['all' => true, 'dry-run' => true]));
+        $this->assertStringContainsString('several forms', $this->apply($id, $on + ['occurrence' => '1', 'dry-run' => true]));
+        $this->assertStringContainsString('not found in the nbsp_entity form at this location (exact: 1, straight_quotes: 2)', $this->apply($id, $on + ['form' => 'nbsp_entity']));
+        $this->assertStringContainsString('--form must be exact, straight_quotes or nbsp_entity', $this->apply($id, $on + ['form' => 'typographic']));
+        $this->assertStringContainsString('2 occurrences', $this->apply($id, $on + ['form' => 'straight_quotes']));
+        $this->assertSame($content, get_post($post)->post_content);
+
+        $straight = $this->apply($id, $on + ['form' => 'straight_quotes', 'all' => true, 'dry-run' => true]);
+        $this->assertSame(['straight_quotes', 2, ['exact' => 1]], [$straight['form'], $straight['occurrences'], $straight['other_forms']]);
+        $this->assertSame([0, 28], array_column($straight['each_occurrence_detail'], 'offset'));
+
+        $this->assertTrue($this->apply_approved($id, $on + ['form' => 'straight_quotes', 'occurrence' => '2'])['applied']);
+        $this->assertSame("L'été arrive. L’été arrive. L'été est arrivé.", get_post($post)->post_content);
+        $report = $this->apply($id, $on + ['form' => 'exact']);
+        $this->assertSame([1, ['straight_quotes' => 1]], [$report['occurrences'], $report['other_forms']]);
+        $this->assertSame("L'été arrive. L’été est arrivé. L'été est arrivé.", get_post($post)->post_content);
+        // A single form left: --form is no longer needed.
+        $report = $this->apply($id, $on);
+        $this->assertSame('straight_quotes', $report['form']);
+        $this->assertArrayNotHasKey('other_forms', $report);
+        $this->assertSame("L'été est arrivé. L’été est arrivé. L'été est arrivé.", get_post($post)->post_content);
+    }
+
+    // The hidden properties of an object would escape the count and the replacement: only plain objects are changed.
+    public function test_a_value_holding_objects_is_refused() {
+        $post = self::factory()->post->create();
+        $id   = $this->insert_annotation(['original_text' => 'Le chat', 'suggestion' => 'Le minou']);
+        update_option('widget_coquille_revue_test', ['title' => new ArrayObject(['x' => 'Le chat', 'y' => 'Le chat'])]);
+        update_post_meta($post, 'hidden', new Coquille_Revue_Test_Hidden_Text());
+
+        $this->assertStringContainsString('holds objects', $this->apply($id, ['type' => 'option', 'ref' => 'widget_coquille_revue_test', 'all' => true]));
+        $this->assertStringContainsString('holds objects', $this->apply($id, ['type' => 'postmeta', 'ref' => (string) $post, 'field' => 'hidden', 'all' => true, 'dry-run' => true]));
+        $this->assertEquals(new Coquille_Revue_Test_Hidden_Text(), get_post_meta($post, 'hidden', true));
+
+        $count = new ReflectionMethod('Coquille_Revue_CLI', 'count_deep');
+        $count->setAccessible(true);
+        $this->assertSame(1, $count->invoke(null, new Coquille_Revue_Test_Hidden_Text(), 'Le chat'), 'counted like each_occurrence: public properties only');
+
+        // A plain object is counted, shown and replaced the same way.
+        update_post_meta($post, 'plain', (object) ['a' => 'Le chat', 'b' => ['c' => 'Le chat']]);
+        $on     = ['type' => 'postmeta', 'ref' => (string) $post, 'field' => 'plain'];
+        $report = $this->apply($id, $on + ['all' => true, 'dry-run' => true]);
+        $this->assertSame([2, ['a'], ['b', 'c']], [$report['occurrences'], $report['each_occurrence_detail'][0]['path'], $report['each_occurrence_detail'][1]['path']]);
+        $this->assertTrue($this->apply_approved($id, $on + ['occurrence' => '2'])['applied']);
+        $this->assertEquals((object) ['a' => 'Le chat', 'b' => ['c' => 'Le minou']], get_post_meta($post, 'plain', true));
     }
 
     // In an option or a custom field that holds several texts, the occurrences are numbered text after text, the same way
@@ -356,12 +496,14 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $id = $this->insert_annotation(['original_text' => 'Ouvert lundi/mardi', 'suggestion' => 'Ouvert lundi et mardi']);
         $on = ['type' => 'postmeta', 'ref' => (string) $post, 'field' => 'horaires'];
 
-        $each = $this->apply($id, $on + ['all' => true, 'dry-run' => true])['each_occurrence'];
-        $this->assertSame(['Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi'], $each);
+        $dry = $this->apply($id, $on + ['all' => true, 'dry-run' => true]);
+        $this->assertSame(['Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi'], $dry['each_occurrence']);
+        $this->assertSame([[1, 0, ['a']], [2, 9, ['b', 'y']], [3, 34, ['b', 'y']]], array_map(fn($d) => [$d['n'], $d['offset'], $d['path']], $dry['each_occurrence_detail']));
 
-        $report = $this->apply($id, $on + ['occurrence' => '3']);
+        $report = $this->apply_approved($id, $on + ['occurrence' => '3']);
         $this->assertSame('Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi', $report['before']);
         $this->assertSame('Encore : Ouvert lundi/mardi, puis Ouvert lundi et mardi', $report['after']);
+        $this->assertSame([3, 34, ['b', 'y']], [$report['target']['n'], $report['target']['offset'], $report['target']['path']]);
         $hours['b']['y'] = 'Encore : Ouvert lundi/mardi, puis Ouvert lundi et mardi';
         $this->assertSame($hours, get_post_meta($post, 'horaires', true));
     }
@@ -401,7 +543,7 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         // " = only after review of the alerts, as without --occurrence.
         $quoted = $this->insert_annotation(['suggestion' => 'Bienvenue sur "notre" site']);
         $this->assertStringContainsString('Annotation with alerts: added_symbols', $this->apply($quoted, $on + ['occurrence' => '1']));
-        $this->assertTrue($this->apply($quoted, $on + ['occurrence' => '1', 'alerts-reviewed' => true])['applied']);
+        $this->assertTrue($this->apply_approved($quoted, $on + ['occurrence' => '1', 'alerts-reviewed' => true])['applied']);
         $this->assertSame('Bienvenue sur "notre" site. Plus loin : Bienvenu sur notre site.', get_post($post)->post_content);
     }
 

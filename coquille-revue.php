@@ -2010,13 +2010,21 @@ if (defined('WP_CLI') && WP_CLI) {
          * Files (theme, plugins, translations) are edited with the Claude Code editing tool.
          * Refuses: a text that is not found or shorter than 2 characters, several
          * occurrences (unless --all or --occurrence), an occurrence number that does
-         * not exist, code, or tags, links, shortcodes or the characters \ < > & { } `
+         * not exist, a text stored in several forms at that location (unless --form),
+         * --occurrence without --expect, a fingerprint (--expect) that differs from
+         * the content, code, or tags, links, shortcodes or the characters \ < > & { } `
          * that are not already in the original text (as many times), hidden characters
          * (bidirectional controls, Tag characters, U+061C), a text that the checks
          * cannot read, a question, an area annotation without an approved text, an
          * annotation or an approved text with alerts (unless --alerts-reviewed), an
          * option outside the list of site texts (blogname, blogdescription, widget_*,
-         * theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options).
+         * theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options), a
+         * value that holds objects other than plain ones (stdClass).
+         *
+         * The report gives a fingerprint of the planned change: the value as stored,
+         * the location, the form, the occurrences chosen and both texts. With
+         * --expect, the command refuses when it differs, for example when another
+         * correction changed the value since the dry run that the user approved.
          *
          * ## OPTIONS
          *
@@ -2048,8 +2056,24 @@ if (defined('WP_CLI') && WP_CLI) {
          *
          * [--occurrence=<n>]
          * : Replaces only the n-th occurrence in the chosen content, numbered from 1
-         * in the order of the each_occurrence excerpts that --all --dry-run shows.
-         * Cannot be combined with --all.
+         * in the order of each_occurrence and each_occurrence_detail, which
+         * --all --dry-run shows. Cannot be combined with --all. Without --dry-run,
+         * needs --expect.
+         *
+         * [--form=<form>]
+         * : Form of the original text to replace, as reported by locate. Required when
+         * the chosen content holds it in several forms, which the page shows the same way.
+         * ---
+         * options:
+         *   - exact
+         *   - straight_quotes
+         *   - nbsp_entity
+         * ---
+         *
+         * [--expect=<fingerprint>]
+         * : The fingerprint key of the dry run whose before/after the user approved,
+         * run with the same options. Nothing is changed when the content or the
+         * command differ from that dry run.
          *
          * [--alerts-reviewed]
          * : Only when the user has reviewed the alerts of the annotation and confirmed.
@@ -2062,6 +2086,14 @@ if (defined('WP_CLI') && WP_CLI) {
             $occurrence = isset($assoc['occurrence']) ? self::whole_number($assoc['occurrence'], '--occurrence') : 0;
             if ($all && $occurrence) {
                 WP_CLI::error('--all and --occurrence cannot be used together: --all replaces every occurrence, --occurrence=<n> only the n-th one.');
+            }
+            $expect = $assoc['expect'] ?? null;
+            if ($expect !== null && (!is_string($expect) || !preg_match('/^[0-9a-f]{16}\z/', $expect))) {
+                WP_CLI::error('--expect must be the fingerprint key of a dry run: 16 characters, 0-9 and a-f.');
+            }
+            $forced_form = $assoc['form'] ?? null;
+            if ($forced_form !== null && !in_array($forced_form, ['exact', 'straight_quotes', 'nbsp_entity'], true)) {
+                WP_CLI::error('--form must be exact, straight_quotes or nbsp_entity, as reported by locate.');
             }
             $row     = self::row((int) $args[0]);
             $search  = self::search_text($row);
@@ -2112,29 +2144,46 @@ if (defined('WP_CLI') && WP_CLI) {
                 $before = $term->$field;
             }
 
-            // First form of the text found at this location; the replacement takes the same form.
-            $count = 0;
-            foreach (self::variants($search) as $form => [$text, $map]) {
-                if ($count = self::count_deep($before, $text)) {
-                    [$search, $replace] = [$text, strtr($replace, $map)];
-                    break;
-                }
-            }
-            if ($count === 0) {
-                WP_CLI::error('Original text not found at this location.');
-            }
-            if ($count > 1 && !$all && !$occurrence) {
-                WP_CLI::error("{$count} occurrences at this location: run the command again with --all --dry-run to show each of them to the user (each_occurrence, numbered from 1), then with --occurrence=<n> for the one they choose, or with --all only if they confirm replacing all of them.");
+            // The hidden properties of an object (ArrayObject, class of a plugin) would escape the count and the replacement.
+            if (self::holds_objects($before)) {
+                WP_CLI::error('This value holds objects, not only texts and lists: the command cannot read all of it. Change it by hand if the user confirms.');
             }
 
-            $report = [
+            // Forms of the text stored at this location (exact, straight_quotes, nbsp_entity); the replacement takes the
+            // same form. The page shows them the same way: when there are several, the user chooses one with --form.
+            $variants = self::variants($search);
+            $counts   = array_filter(array_map(fn($variant) => self::count_deep($before, $variant[0]), $variants));
+            if (!$counts) {
+                WP_CLI::error('Original text not found at this location.');
+            }
+            $form = $forced_form ?? (count($counts) === 1 ? array_key_first($counts) : null);
+            if ($form === null) {
+                WP_CLI::error('The original text is stored in several forms at this location (' . self::list_counts($counts) . '), which the page shows the same way: run the command again with --form=<form> --all --dry-run for each form to show every occurrence to the user, then with the --form they choose. Nothing was changed.');
+            }
+            if (!isset($counts[$form])) {
+                WP_CLI::error("Original text not found in the {$form} form at this location (" . self::list_counts($counts) . ').');
+            }
+            [$search, $map] = $variants[$form];
+            $replace        = strtr($replace, $map);
+            $count          = $counts[$form];
+            if ($count > 1 && !$all && !$occurrence) {
+                WP_CLI::error("{$count} occurrences at this location: run the command again with --all --dry-run to show each of them to the user (each_occurrence_detail, numbered from 1), then with --occurrence=<n> for the one they choose, or with --all only if they confirm replacing all of them.");
+            }
+
+            $fingerprint = self::fingerprint([$type, (string) $ref, (string) $field, $form, $occurrence ?: ($all ? 'all' : 'single'), $search, $replace, $before]);
+            $report      = [
                 'applied'     => !$dry,
                 'type'        => $type,
                 'ref'         => $ref,
                 'field'       => $field,
                 'form'        => $form,
                 'occurrences' => $count,
+                'fingerprint' => $fingerprint,
             ];
+            $other_forms = array_diff_key($counts, [$form => 0]);
+            if ($other_forms) {
+                $report['other_forms'] = $other_forms;
+            }
             if ($occurrence) {
                 $left  = $occurrence;
                 $hit   = null;
@@ -2142,14 +2191,28 @@ if (defined('WP_CLI') && WP_CLI) {
                 if ($hit === null) {
                     WP_CLI::error("--occurrence={$occurrence} does not exist: there " . ($count === 1 ? 'is 1 occurrence' : "are {$count} occurrences") . ' at this location, numbered from 1 in the order of each_occurrence. Nothing was changed.');
                 }
-                [$found_in, $pos, $changed] = $hit;
-                $report += ['occurrence' => $occurrence, 'before' => self::cut($found_in, $pos, $search), 'after' => self::cut($changed, $pos, $replace)];
+                [$found_in, $pos, $changed, $path] = $hit;
+                $report += [
+                    'occurrence' => $occurrence,
+                    'before'     => self::cut($found_in, $pos, $search),
+                    'after'      => self::cut($changed, $pos, $replace),
+                    'target'     => self::detail($found_in, $pos, $search, $occurrence, $path) + ['replacement' => $replace],
+                ];
             } else {
                 $after   = self::replace_deep($before, $search, $replace);
                 $report += ['before' => self::excerpt($before, $search), 'after' => self::excerpt($after, $replace)];
             }
             if ($count > 1) {
-                $report['each_occurrence'] = self::each_excerpt($before, $search);
+                $report['each_occurrence']        = self::each_excerpt($before, $search);
+                $report['each_occurrence_detail'] = self::each_detail($before, $search);
+            }
+            // The number of an occurrence only means something in the content that the user saw: another correction
+            // applied there since may have moved it onto another occurrence.
+            if (!$dry && $occurrence && $expect === null) {
+                WP_CLI::error('--occurrence needs --expect: run this command with --dry-run, show its target and its before/after to the user, then pass its fingerprint with --expect once they approved it. Nothing was changed.');
+            }
+            if ($expect !== null && !hash_equals($fingerprint, $expect)) {
+                WP_CLI::error('The content or the command differ from the dry run that gave --expect (another correction may have changed this content since): nothing was changed. Run the dry run again and show the user its new before/after.');
             }
             if (!$dry) {
                 // The HTML filter of WordPress is not applied here: without a user in WP-CLI, it would erase
@@ -2416,14 +2479,41 @@ if (defined('WP_CLI') && WP_CLI) {
             return $added;
         }
 
+        // Counted like each_occurrence and --occurrence: the public properties of an object only.
         private static function count_deep($value, $text) {
             if (is_string($value)) return substr_count($value, $text);
-            if (is_array($value) || is_object($value)) {
+            if (is_object($value)) $value = get_object_vars($value);
+            if (is_array($value)) {
                 $n = 0;
-                foreach ((array) $value as $v) $n += self::count_deep($v, $text);
+                foreach ($value as $v) $n += self::count_deep($v, $text);
                 return $n;
             }
             return 0;
+        }
+
+        // true when the value holds an object other than a plain one (stdClass), in a list or another object.
+        private static function holds_objects($value) {
+            if (is_object($value)) {
+                if (get_class($value) !== 'stdClass') return true;
+                $value = get_object_vars($value);
+            }
+            if (is_array($value)) {
+                foreach ($value as $v) {
+                    if (self::holds_objects($v)) return true;
+                }
+            }
+            return false;
+        }
+
+        // "exact: 1, straight_quotes: 2"
+        private static function list_counts($counts) {
+            return implode(', ', array_map(fn($form, $n) => "{$form}: {$n}", array_keys($counts), $counts));
+        }
+
+        // Fingerprint of a change: a hash of the value as stored, the location, the form, the occurrences chosen and both
+        // texts. It holds no visitor text, so that it can go on a command line (--expect).
+        private static function fingerprint($parts) {
+            return substr(hash('sha256', maybe_serialize($parts)), 0, 16);
         }
 
         private static function replace_deep($value, $search, $replace) {
@@ -2439,26 +2529,27 @@ if (defined('WP_CLI') && WP_CLI) {
 
         // --occurrence=<n>: only the n-th occurrence is replaced, counted like each_occurrence: the texts of the value
         // one after the other (an option or a custom field can hold several), each one from left to right.
-        // $n counts down to 0 at the occurrence replaced; $hit then holds its text, its position and the changed text.
-        private static function replace_nth($value, $search, $replace, &$n, &$hit) {
+        // $n counts down to 0 at the occurrence replaced; $hit then holds its text, its position, the changed text and the
+        // keys of that text in the value.
+        private static function replace_nth($value, $search, $replace, &$n, &$hit, $path = []) {
             if ($n <= 0) return $value;
             if (is_string($value)) {
                 for ($pos = strpos($value, $search); $pos !== false; $pos = strpos($value, $search, $pos + strlen($search))) {
                     if (--$n === 0) {
                         $changed = substr_replace($value, $replace, $pos, strlen($search));
-                        $hit     = [$value, $pos, $changed];
+                        $hit     = [$value, $pos, $changed, $path];
                         return $changed;
                     }
                 }
                 return $value;
             }
             if (is_array($value)) {
-                foreach ($value as $k => $v) $value[$k] = self::replace_nth($v, $search, $replace, $n, $hit);
+                foreach ($value as $k => $v) $value[$k] = self::replace_nth($v, $search, $replace, $n, $hit, array_merge($path, [$k]));
                 return $value;
             }
             if (is_object($value)) {
                 $copy = clone $value;
-                foreach (get_object_vars($copy) as $k => $v) $copy->$k = self::replace_nth($v, $search, $replace, $n, $hit);
+                foreach (get_object_vars($copy) as $k => $v) $copy->$k = self::replace_nth($v, $search, $replace, $n, $hit, array_merge($path, [$k]));
                 return $copy;
             }
             return $value;
@@ -2486,6 +2577,33 @@ if (defined('WP_CLI') && WP_CLI) {
                 foreach (is_object($value) ? get_object_vars($value) : $value as $v) self::each_excerpt($v, $needle, $list);
             }
             return $list;
+        }
+
+        // The same occurrences, each one told apart from the others even in a short text, where their excerpts are the
+        // same whole text: see detail().
+        private static function each_detail($value, $needle, &$list = [], $path = []) {
+            if (is_string($value)) {
+                for ($pos = strpos($value, $needle); $pos !== false && count($list) < 10; $pos = strpos($value, $needle, $pos + strlen($needle))) {
+                    $list[] = self::detail($value, $pos, $needle, count($list) + 1, $path);
+                }
+            } elseif (is_array($value) || is_object($value)) {
+                foreach (is_object($value) ? get_object_vars($value) : $value as $k => $v) self::each_detail($v, $needle, $list, array_merge($path, [$k]));
+            }
+            return $list;
+        }
+
+        // An occurrence: its number, its position in characters from the start of its text (as stored), the 60 characters
+        // before and after it, and the keys of its text when the value is a list (option, custom field).
+        private static function detail($text, $pos, $needle, $n, $path) {
+            $offset = mb_strlen(substr($text, 0, $pos));
+            $detail = [
+                'n'              => $n,
+                'offset'         => $offset,
+                'context_before' => mb_substr($text, max(0, $offset - 60), min(60, $offset)),
+                'match'          => $needle,
+                'context_after'  => mb_substr($text, $offset + mb_strlen($needle), 60),
+            ];
+            return $path ? $detail + ['path' => $path] : $detail;
         }
 
         // Value of a numeric option: a whole number from 1, at most 9 digits; anything else is refused.
