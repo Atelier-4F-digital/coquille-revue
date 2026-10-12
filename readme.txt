@@ -115,8 +115,9 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 
 = 2.7.0 =
 
-* Multisite: each site can have its own public or private mode, set by the network administrator, or by the site's administrators if allowed.
-* WP-CLI: `apply --occurrence=<n>` replaces a single occurrence chosen among several, `list --limit --page` lists by pages, `status` without arguments shows the mode in force and where it comes from.
+* Multisite: each site can have its own public or private mode, set by the network administrator, or by the site's administrators if allowed. The network settings list the sites that have their own mode.
+* WP-CLI: `apply --occurrence=<n>` replaces a single occurrence chosen among several, and refuses it when the content changed since its dry run (`--expect`); `list --limit --page` lists by pages; `status` without arguments shows the mode in force and where it comes from.
+* WP-CLI `apply`: the user chooses the form of a text stored with both straight and typographic quotes, and the text before a change is kept in a revision even when the post had none.
 * Full list of changes: https://github.com/Atelier-4F-digital/coquille-revue/blob/main/CHANGELOG.md
 
 = 2.6.0 =
