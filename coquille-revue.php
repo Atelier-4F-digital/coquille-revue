@@ -1895,12 +1895,13 @@ if (defined('WP_CLI') && WP_CLI) {
          * Replaces, verbatim, the original text of an annotation with its suggestion in a database content.
          *
          * Files (theme, plugins, translations) are edited with the Claude Code editing tool.
-         * Refuses: a text that is not found or shorter than 2 characters, several occurrences (unless --all),
-         * code, or tags, links, shortcodes or the characters \ < > & { } ` that are not already in the original text
-         * (as many times), hidden characters (bidirectional controls, Tag characters, U+061C), a text that the checks
-         * cannot read, a question, an area annotation without an approved text, an annotation or an approved text
-         * with alerts (unless --alerts-reviewed), an option outside the list of site texts (blogname,
-         * blogdescription, widget_*, theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options).
+         * Refuses: a text that is not found or shorter than 2 characters, several occurrences (unless --all or
+         * --occurrence), an occurrence number that does not exist, code, or tags, links, shortcodes or the characters
+         * \ < > & { } ` that are not already in the original text (as many times), hidden characters (bidirectional
+         * controls, Tag characters, U+061C), a text that the checks cannot read, a question, an area annotation without
+         * an approved text, an annotation or an approved text with alerts (unless --alerts-reviewed), an option outside
+         * the list of site texts (blogname, blogdescription, widget_*, theme_mods_*, ACF options_*; filter
+         * coquille_revue_cli_writable_options).
          *
          * ## OPTIONS
          *
@@ -1930,6 +1931,10 @@ if (defined('WP_CLI') && WP_CLI) {
          * [--all]
          * : Replaces every occurrence in the chosen content.
          *
+         * [--occurrence=<n>]
+         * : Replaces only the n-th occurrence in the chosen content, numbered from 1 in the order of the
+         * each_occurrence excerpts that --all --dry-run shows. Cannot be combined with --all.
+         *
          * [--alerts-reviewed]
          * : Only when the user has reviewed the alerts of the annotation and confirmed.
          *
@@ -1937,10 +1942,14 @@ if (defined('WP_CLI') && WP_CLI) {
          * : Shows the before/after without changing anything.
          */
         public function apply($args, $assoc) {
+            $all        = !empty($assoc['all']);
+            $occurrence = isset($assoc['occurrence']) ? self::whole_number($assoc['occurrence'], '--occurrence') : 0;
+            if ($all && $occurrence) {
+                WP_CLI::error('--all and --occurrence cannot be used together: --all replaces every occurrence, --occurrence=<n> only the n-th one.');
+            }
             $row     = self::row((int) $args[0]);
             $search  = self::search_text($row);
             $replace = isset($assoc['text-file']) ? self::read_replacement($assoc['text-file']) : (string) $row['suggestion'];
-            $all     = !empty($assoc['all']);
             $dry     = !empty($assoc['dry-run']);
 
             if ($row['type'] === 'question') {
@@ -1998,10 +2007,9 @@ if (defined('WP_CLI') && WP_CLI) {
             if ($count === 0) {
                 WP_CLI::error('Original text not found at this location.');
             }
-            if ($count > 1 && !$all) {
-                WP_CLI::error("{$count} occurrences at this location: run the command again with --all --dry-run to show each of them to the user (each_occurrence), then with --all only if they confirm replacing all of them.");
+            if ($count > 1 && !$all && !$occurrence) {
+                WP_CLI::error("{$count} occurrences at this location: run the command again with --all --dry-run to show each of them to the user (each_occurrence, numbered from 1), then with --occurrence=<n> for the one they choose, or with --all only if they confirm replacing all of them.");
             }
-            $after = self::replace_deep($before, $search, $replace);
 
             $report = [
                 'applied'     => !$dry,
@@ -2010,11 +2018,22 @@ if (defined('WP_CLI') && WP_CLI) {
                 'field'       => $field,
                 'form'        => $form,
                 'occurrences' => $count,
-                'before'      => self::excerpt($before, $search),
-                'after'       => self::excerpt($after, $replace),
             ];
+            if ($occurrence) {
+                $left  = $occurrence;
+                $hit   = null;
+                $after = self::replace_nth($before, $search, $replace, $left, $hit);
+                if ($hit === null) {
+                    WP_CLI::error("--occurrence={$occurrence} does not exist: there " . ($count === 1 ? 'is 1 occurrence' : "are {$count} occurrences") . ' at this location, numbered from 1 in the order of each_occurrence. Nothing was changed.');
+                }
+                [$found_in, $pos, $changed] = $hit;
+                $report += ['occurrence' => $occurrence, 'before' => self::cut($found_in, $pos, $search), 'after' => self::cut($changed, $pos, $replace)];
+            } else {
+                $after   = self::replace_deep($before, $search, $replace);
+                $report += ['before' => self::excerpt($before, $search), 'after' => self::excerpt($after, $replace)];
+            }
             if ($count > 1) {
-                $report['each_occurrence'] = self::excerpt($before, $search, true);
+                $report['each_occurrence'] = self::each_excerpt($before, $search);
             }
             if (!$dry) {
                 // The HTML filter of WordPress is not applied here: without a user in WP-CLI, it would erase
@@ -2274,18 +2293,63 @@ if (defined('WP_CLI') && WP_CLI) {
             return $value;
         }
 
-        // Excerpt around the first occurrence, or around each of them (10 at most) with $all, so that the user sees
-        // where each replacement is. Without the mbstring extension: WordPress only provides mb_substr and mb_strlen.
-        private static function excerpt($value, $needle, $all = false) {
-            $flat  = is_string($value) ? $value : (string) wp_json_encode($value, JSON_UNESCAPED_UNICODE);
-            $cut   = fn($pos) => mb_substr($flat, $pos === false ? 0 : max(0, mb_strlen(substr($flat, 0, $pos)) - 60), mb_strlen($needle) + 120);
-            $pos   = $needle === '' ? false : strpos($flat, $needle);
-            $list  = [$cut($pos)];
-            while ($all && $pos !== false && count($list) < 10) {
-                $pos = strpos($flat, $needle, $pos + strlen($needle));
-                if ($pos !== false) $list[] = $cut($pos);
+        // --occurrence=<n>: only the n-th occurrence is replaced, counted like each_occurrence: the texts of the value
+        // one after the other (an option or a custom field can hold several), each one from left to right.
+        // $n counts down to 0 at the occurrence replaced; $hit then holds its text, its position and the changed text.
+        private static function replace_nth($value, $search, $replace, &$n, &$hit) {
+            if ($n <= 0) return $value;
+            if (is_string($value)) {
+                for ($pos = strpos($value, $search); $pos !== false; $pos = strpos($value, $search, $pos + strlen($search))) {
+                    if (--$n === 0) {
+                        $changed = substr_replace($value, $replace, $pos, strlen($search));
+                        $hit     = [$value, $pos, $changed];
+                        return $changed;
+                    }
+                }
+                return $value;
             }
-            return $all ? $list : $list[0];
+            if (is_array($value)) {
+                foreach ($value as $k => $v) $value[$k] = self::replace_nth($v, $search, $replace, $n, $hit);
+                return $value;
+            }
+            if (is_object($value)) {
+                $copy = clone $value;
+                foreach (get_object_vars($copy) as $k => $v) $copy->$k = self::replace_nth($v, $search, $replace, $n, $hit);
+                return $copy;
+            }
+            return $value;
+        }
+
+        // Excerpt around the first occurrence. Without the mbstring extension: WordPress only provides mb_substr and mb_strlen.
+        private static function excerpt($value, $needle) {
+            $flat = is_string($value) ? $value : (string) wp_json_encode($value, JSON_UNESCAPED_UNICODE);
+            return self::cut($flat, $needle === '' ? false : strpos($flat, $needle), $needle);
+        }
+
+        // Text around $needle found at byte $pos of $text (the start of the text when $pos is false).
+        private static function cut($text, $pos, $needle) {
+            return mb_substr($text, $pos === false ? 0 : max(0, mb_strlen(substr($text, 0, $pos)) - 60), mb_strlen($needle) + 120);
+        }
+
+        // Excerpt around each occurrence (10 at most), so that the user sees where each replacement is, in the order
+        // in which --occurrence numbers them.
+        private static function each_excerpt($value, $needle, &$list = []) {
+            if (is_string($value)) {
+                for ($pos = strpos($value, $needle); $pos !== false && count($list) < 10; $pos = strpos($value, $needle, $pos + strlen($needle))) {
+                    $list[] = self::cut($value, $pos, $needle);
+                }
+            } elseif (is_array($value) || is_object($value)) {
+                foreach (is_object($value) ? get_object_vars($value) : $value as $v) self::each_excerpt($v, $needle, $list);
+            }
+            return $list;
+        }
+
+        // Value of a numeric option: a whole number from 1, at most 9 digits; anything else is refused.
+        private static function whole_number($value, $option) {
+            if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,8}\z/', $value)) {
+                WP_CLI::error("{$option} must be a whole number from 1 to 999999999.");
+            }
+            return (int) $value;
         }
     }
 

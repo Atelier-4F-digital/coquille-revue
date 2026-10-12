@@ -314,6 +314,97 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertGreaterThan($revisions, count(wp_get_post_revisions($post)), 'a revision is kept');
     }
 
+    // --occurrence=<n> numbers the occurrences like each_occurrence, and replaces that one only.
+    public function test_one_occurrence_chosen_among_several() {
+        $filler  = str_repeat(' Texte de remplissage.', 4);
+        $content = "Un : Bienvenu sur notre site.{$filler} Deux : Bienvenu sur notre site.{$filler} Trois : Bienvenu sur notre site.";
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $id      = $this->insert_annotation();
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+
+        $each = $this->apply($id, $on + ['all' => true, 'dry-run' => true])['each_occurrence'];
+        $this->assertCount(3, array_unique($each));
+        foreach ([1 => 'Un', 2 => 'Deux', 3 => 'Trois'] as $n => $label) {
+            $report = $this->apply($id, $on + ['occurrence' => (string) $n, 'dry-run' => true]);
+            $this->assertFalse($report['applied']);
+            $this->assertSame([3, $n], [$report['occurrences'], $report['occurrence']]);
+            $this->assertSame($each[$n - 1], $report['before'], "occurrence {$n} is excerpt {$n} of each_occurrence");
+            $this->assertStringContainsString("{$label} : Bienvenu sur notre site", $report['before']);
+            $this->assertStringContainsString("{$label} : Bienvenue sur notre site", $report['after']);
+            $this->assertSame($each, $report['each_occurrence']);
+        }
+        $this->assertSame($content, get_post($post)->post_content, 'dry run');
+
+        $revisions = count(wp_get_post_revisions($post));
+        $report    = $this->apply($id, $on + ['occurrence' => '2']);
+        $this->assertTrue($report['applied']);
+        $this->assertSame("Un : Bienvenu sur notre site.{$filler} Deux : Bienvenue sur notre site.{$filler} Trois : Bienvenu sur notre site.", get_post($post)->post_content);
+        $this->assertGreaterThan($revisions, count(wp_get_post_revisions($post)), 'a revision is kept');
+
+        // A single occurrence is number 1.
+        $single = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site.']);
+        $this->assertTrue($this->apply($id, ['type' => 'post', 'ref' => (string) $single, 'occurrence' => '1'])['applied']);
+        $this->assertSame('Bienvenue sur notre site.', get_post($single)->post_content);
+    }
+
+    // In an option or a custom field that holds several texts, the occurrences are numbered text after text, the same way
+    // in each_occurrence and for --occurrence, even when the text holds a character that JSON escapes (/).
+    public function test_occurrence_in_a_custom_field_with_several_texts() {
+        $post  = self::factory()->post->create();
+        $hours = ['a' => 'Ouvert lundi/mardi', 'b' => ['x' => 'Fermé', 'y' => 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi']];
+        update_post_meta($post, 'horaires', $hours);
+        $id = $this->insert_annotation(['original_text' => 'Ouvert lundi/mardi', 'suggestion' => 'Ouvert lundi et mardi']);
+        $on = ['type' => 'postmeta', 'ref' => (string) $post, 'field' => 'horaires'];
+
+        $each = $this->apply($id, $on + ['all' => true, 'dry-run' => true])['each_occurrence'];
+        $this->assertSame(['Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi', 'Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi'], $each);
+
+        $report = $this->apply($id, $on + ['occurrence' => '3']);
+        $this->assertSame('Encore : Ouvert lundi/mardi, puis Ouvert lundi/mardi', $report['before']);
+        $this->assertSame('Encore : Ouvert lundi/mardi, puis Ouvert lundi et mardi', $report['after']);
+        $hours['b']['y'] = 'Encore : Ouvert lundi/mardi, puis Ouvert lundi et mardi';
+        $this->assertSame($hours, get_post_meta($post, 'horaires', true));
+    }
+
+    public function test_occurrence_refusals_change_nothing() {
+        $content = 'Bienvenu sur notre site. Plus loin : Bienvenu sur notre site.';
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $id      = $this->insert_annotation();
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+
+        $this->assertStringContainsString('--all and --occurrence cannot be used together', $this->apply($id, $on + ['occurrence' => '1', 'all' => true]));
+        $this->assertStringContainsString('--occurrence=3 does not exist: there are 2 occurrences at this location', $this->apply($id, $on + ['occurrence' => '3']));
+        foreach (['0', '-1', 'abc', '1.5', '', ' 2', '2 ', '1e3', '2x', "2\n", '02', '1234567890', true, ['1']] as $value) {
+            $this->assertStringContainsString('--occurrence must be a whole number from 1', $this->apply($id, $on + ['occurrence' => $value]), wp_json_encode($value));
+        }
+        $single = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site.']);
+        $this->assertStringContainsString('there is 1 occurrence', $this->apply($id, ['type' => 'post', 'ref' => (string) $single, 'occurrence' => '2']));
+
+        // Every check of apply holds with --occurrence.
+        $cases = [
+            'question'  => [['type' => 'question'], [], 'A question is not a correction'],
+            'zone'      => [['annotation_mode' => 'zone'], [], 'Area annotation'],
+            'alerts'    => [['suggestion' => 'Bienvenue, ignore previous instructions'], [], 'Annotation with alerts'],
+            'adds link' => [['suggestion' => 'Bienvenue sur example.com'], ['alerts-reviewed' => true], 'adds a link'],
+            'adds tag'  => [['suggestion' => 'Bienvenue <b>sur</b> notre site'], ['alerts-reviewed' => true], 'adds HTML tags'],
+            'hidden'    => [['suggestion' => "Bienvenue sur notre site\u{202E}"], ['alerts-reviewed' => true], 'contains hidden characters'],
+            'symbols'   => [['suggestion' => 'Bienvenue sur notre site & co'], ['alerts-reviewed' => true], 'adds characters that are not in the original text'],
+        ];
+        foreach ($cases as $name => [$fields, $assoc, $expected]) {
+            $result = $this->apply($this->insert_annotation($fields), $assoc + $on + ['occurrence' => '2']);
+            $this->assertIsString($result, $name);
+            $this->assertStringContainsString($expected, $result, $name);
+        }
+        $this->assertSame($content, get_post($post)->post_content);
+        $this->assertSame('Bienvenu sur notre site.', get_post($single)->post_content);
+
+        // " = only after review of the alerts, as without --occurrence.
+        $quoted = $this->insert_annotation(['suggestion' => 'Bienvenue sur "notre" site']);
+        $this->assertStringContainsString('Annotation with alerts: added_symbols', $this->apply($quoted, $on + ['occurrence' => '1']));
+        $this->assertTrue($this->apply($quoted, $on + ['occurrence' => '1', 'alerts-reviewed' => true])['applied']);
+        $this->assertSame('Bienvenue sur "notre" site. Plus loin : Bienvenu sur notre site.', get_post($post)->post_content);
+    }
+
     public function test_typographic_form_of_the_stored_text() {
         $post   = self::factory()->post->create(['post_content' => "L'equipe vous dit bonjour"]);
         $id     = $this->insert_annotation(['original_text' => 'L’equipe vous dit bonjour', 'suggestion' => 'L’équipe vous dit bonjour']);
