@@ -4,7 +4,7 @@ Tags: proofreading, review, annotations, feedback, editorial
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ A pencil button floats on every page. A reviewer turns on review mode, selects s
 = Who can annotate =
 
 * **Private mode (default):** only logged-in users who can edit posts (contributors and above).
-* **Public mode:** any visitor. An administrator (the network administrator on multisite) switches it on from the admin page, or locks the mode in `wp-config.php` with `COQUILLE_REVUE_REQUIRE_LOGIN`. Anonymous submissions go through anti-spam protection: a honeypot field, at most 5 submissions per IP address in 5 minutes and 10 per hour (per /64 block for IPv6), and at most 30 anonymous submissions per hour for the site. A logged-in account without a role on the site counts as an anonymous visitor.
+* **Public mode:** any visitor. An administrator switches it on from the admin page, or locks the mode in `wp-config.php` with `COQUILLE_REVUE_REQUIRE_LOGIN`. On multisite, the network administrator sets the default mode of the sites and can choose another mode for any site; the administrators of a site can choose the mode of their own site if the network administrator allows it. Anonymous submissions go through anti-spam protection: a honeypot field, at most 5 submissions per IP address in 5 minutes and 10 per hour (per /64 block for IPv6), and at most 30 anonymous submissions per hour for the site. A logged-in account without a role on the site counts as an anonymous visitor.
 
 = Processing annotations =
 
@@ -28,7 +28,7 @@ A pencil button floats on every page. A reviewer turns on review mode, selects s
 * Exports of the current tab as CSV (spreadsheet), JSON or Markdown.
 * Optional thank-you email (per site, on by default): when an annotation is marked as applied, its author receives a short generic message with the site name, the date and a link to the home page, never the text they typed. At most one email per address per day and 20 per site per day.
 * A digest email tells the site administrator about new annotations, at most once every 15 minutes.
-* WP-CLI commands `wp coquille-revue list|locate|apply|status`: `locate` finds where the original text is stored (posts, menus, options, custom fields, terms, theme and plugin files, translations); `apply` replaces it word for word in the database and refuses to add code, tags, links, shortcodes or hidden characters. Help texts, messages and JSON keys are in English.
+* WP-CLI commands `wp coquille-revue list|locate|apply|status`: `list` gives the annotations as JSON, all at once or by pages; `locate` finds where the original text is stored (posts, menus, options, custom fields, terms, theme and plugin files, translations); `apply` replaces it word for word in the database, everywhere at that location or a single occurrence chosen among several, and refuses to add code, tags, links, shortcodes or hidden characters; `status` changes the status of an annotation, or shows the mode in force on the site. Help texts, messages and JSON keys are in English.
 
 = Apply corrections with Claude Code (optional) =
 
@@ -113,6 +113,12 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 
 == Changelog ==
 
+= 2.7.0 =
+
+* Multisite: each site can have its own public or private mode, set by the network administrator, or by the site's administrators if allowed.
+* WP-CLI: `apply --occurrence=<n>` replaces a single occurrence chosen among several, `list --limit --page` lists by pages, `status` without arguments shows the mode in force and where it comes from.
+* Full list of changes: https://github.com/Atelier-4F-digital/coquille-revue/blob/main/CHANGELOG.md
+
 = 2.6.0 =
 
 * Breaking changes: WP-CLI options and export keys in English, WordPress 6.2 or later, shortcut Alt+Shift+C, stricter REST API, public credit off by default.
@@ -125,6 +131,10 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 * First public release, on GitHub.
 
 == Upgrade Notice ==
+
+= 2.7.0 =
+
+Per-site public or private mode on multisite. Update the Claude Code companion plugin to 2.7.0 to replace a single occurrence or list annotations by pages.
 
 = 2.6.0 =
 

@@ -3,7 +3,7 @@
  * Plugin Name:       Coquille Revue
  * Plugin URI:        https://github.com/Atelier-4F-digital/coquille-revue
  * Description:       On-page content review: highlight text or frame an area, leave a correction, suggestion or question, stored in WordPress.
- * Version:           2.6.0
+ * Version:           2.7.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Atelier 4F Digital
@@ -16,7 +16,7 @@
 
 defined('ABSPATH') || exit;
 
-const COQUILLE_REVUE_VERSION    = '2.6.0';
+const COQUILLE_REVUE_VERSION    = '2.7.0';
 const COQUILLE_REVUE_DB_VERSION = '4';
 const COQUILLE_REVUE_AUTHOR_URL = 'https://atelier4fdigital.com';
 const COQUILLE_REVUE_AUTHOR     = 'Atelier 4F Digital';
@@ -1875,10 +1875,12 @@ if (defined('WP_CLI') && WP_CLI) {
         /**
          * Lists the annotations in the JSON export format for Claude Code (no email or IP address), newest first.
          *
-         * The _meta.plugin_version key gives the version of the plugin, and _meta.count the number of annotations with
-         * this status. With --limit, a single page is listed and _meta.pagination gives page, per_page, total_pages and
-         * count_on_page; the order (decreasing id) does not change from one page to the next, so that the pages read
-         * one after the other hold every annotation once, as long as none is added or changes status in between.
+         * The _meta.plugin_version key gives the version of the plugin, and
+         * _meta.count the number of annotations with this status. With --limit, a
+         * single page is listed and _meta.pagination gives page, per_page, total_pages
+         * and count_on_page; the order (decreasing id) does not change from one page
+         * to the next, so that the pages read one after the other hold every
+         * annotation once, as long as none is added or changes status in between.
          *
          * ## OPTIONS
          *
@@ -1895,7 +1897,8 @@ if (defined('WP_CLI') && WP_CLI) {
          * ---
          *
          * [--limit=<n>]
-         * : Number of annotations per page, from 1. Without it, every annotation is listed.
+         * : Number of annotations per page, from 1. Without it, every annotation is
+         * listed.
          *
          * [--page=<n>]
          * : Page to list, from 1 (with --limit; 1 by default).
@@ -2005,13 +2008,15 @@ if (defined('WP_CLI') && WP_CLI) {
          * Replaces, verbatim, the original text of an annotation with its suggestion in a database content.
          *
          * Files (theme, plugins, translations) are edited with the Claude Code editing tool.
-         * Refuses: a text that is not found or shorter than 2 characters, several occurrences (unless --all or
-         * --occurrence), an occurrence number that does not exist, code, or tags, links, shortcodes or the characters
-         * \ < > & { } ` that are not already in the original text (as many times), hidden characters (bidirectional
-         * controls, Tag characters, U+061C), a text that the checks cannot read, a question, an area annotation without
-         * an approved text, an annotation or an approved text with alerts (unless --alerts-reviewed), an option outside
-         * the list of site texts (blogname, blogdescription, widget_*, theme_mods_*, ACF options_*; filter
-         * coquille_revue_cli_writable_options).
+         * Refuses: a text that is not found or shorter than 2 characters, several
+         * occurrences (unless --all or --occurrence), an occurrence number that does
+         * not exist, code, or tags, links, shortcodes or the characters \ < > & { } `
+         * that are not already in the original text (as many times), hidden characters
+         * (bidirectional controls, Tag characters, U+061C), a text that the checks
+         * cannot read, a question, an area annotation without an approved text, an
+         * annotation or an approved text with alerts (unless --alerts-reviewed), an
+         * option outside the list of site texts (blogname, blogdescription, widget_*,
+         * theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options).
          *
          * ## OPTIONS
          *
@@ -2042,8 +2047,9 @@ if (defined('WP_CLI') && WP_CLI) {
          * : Replaces every occurrence in the chosen content.
          *
          * [--occurrence=<n>]
-         * : Replaces only the n-th occurrence in the chosen content, numbered from 1 in the order of the
-         * each_occurrence excerpts that --all --dry-run shows. Cannot be combined with --all.
+         * : Replaces only the n-th occurrence in the chosen content, numbered from 1
+         * in the order of the each_occurrence excerpts that --all --dry-run shows.
+         * Cannot be combined with --all.
          *
          * [--alerts-reviewed]
          * : Only when the user has reviewed the alerts of the annotation and confirmed.
@@ -2170,11 +2176,13 @@ if (defined('WP_CLI') && WP_CLI) {
         /**
          * Changes the status of an annotation; "applied" sends the thank-you email to the contributor.
          *
-         * Without arguments, shows the version of the plugin and the public or private mode in force on the site
-         * (read-only), as JSON: mode (public or private) and mode_source (constant: COQUILLE_REVUE_REQUIRE_LOGIN in
-         * wp-config.php; site: mode chosen for this site; network: network default inherited by this site; setting:
-         * the setting of a single site). On multisite, site_mode (inherit, public or private), network_default and
-         * site_admins_can_choose (whether the administrators of the sites may choose their mode) too.
+         * Without arguments, shows the version of the plugin and the public or private
+         * mode in force on the site (read-only), as JSON: mode (public or private) and
+         * mode_source (constant: COQUILLE_REVUE_REQUIRE_LOGIN in wp-config.php; site:
+         * mode chosen for this site; network: network default inherited by this site;
+         * setting: the setting of a single site). On multisite, site_mode (inherit,
+         * public or private), network_default and site_admins_can_choose (whether the
+         * administrators of the sites may choose their mode) too.
          *
          * ## OPTIONS
          *

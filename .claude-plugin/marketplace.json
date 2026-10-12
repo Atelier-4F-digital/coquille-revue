@@ -10,7 +10,7 @@
       "name": "coquille-revue",
       "source": "./claude-plugin",
       "description": "Applies, with your approval, the corrections left on a WordPress site running the Coquille Revue plugin.",
-      "version": "2.6.0"
+      "version": "2.7.0"
     }
   ]
 }

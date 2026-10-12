@@ -2,6 +2,26 @@
 
 All notable changes to Coquille Revue. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/). Entries are written in English from version 2.6.0 on.
 
+## [2.7.0] — Unreleased
+
+### Added
+
+- **Public or private mode per site, on multisite.** The public/private setting becomes the default mode of the network, and each site can replace it: inherit (no setting saved, as in 2.6.0), public or private. The super admin sets the network default and the mode of any site, from the Coquille Revue page of that site. A site administrator can choose the mode of their own site only if the super admin allows it (network setting “Let the administrators of each site choose the mode of their own site”, off by default; turning it off keeps the modes already chosen). The `COQUILLE_REVUE_REQUIRE_LOGIN` constant still wins over every setting. A single site keeps a single setting and its switch button. The mode of a site is stored in its `coquille_revue_site_mode` option (`public` or `private`; missing or any other value: inherit), the permission in the `coquille_revue_site_admins_choose_mode` network option; `uninstall.php` deletes both. Nothing to migrate.
+- `wp coquille-revue status` without arguments shows, as JSON, the plugin version and the mode in force with its source: `mode` (`public` or `private`) and `mode_source` (`constant`, `site`, `network`, or `setting` on a single site); on multisite, `site_mode` (`inherit`, `public` or `private`), `network_default` and `site_admins_can_choose` too. With an annotation number and a status, it changes the status as before; with the number alone, it refuses.
+- `wp coquille-revue apply --occurrence=<n>`: when the original text appears several times in the chosen content, replaces only the n-th occurrence, numbered from 1 in the order of the `each_occurrence` excerpts of `--all --dry-run`. It cannot be combined with `--all`, and a number that does not exist is refused without writing anything. Every other check of `apply` holds (alerts, `--alerts-reviewed`, code, tags, links, shortcodes, hidden and structure characters), and a post change still creates a revision. The report adds the chosen `occurrence`, with `before` and `after` around it.
+- `wp coquille-revue list --limit=<n> --page=<n>`: a single page of annotations, in the order of the full export (newest first, by decreasing id), so that the pages read one after the other hold every annotation once. `_meta.count` stays the total number of annotations with the status; the new `_meta.pagination` key gives `page`, `per_page`, `total_pages` and `count_on_page`. Without `--limit`, the output is the one of 2.6.0. A value that is not a whole number from 1, `--page` without `--limit`, or a page past the last one is refused.
+- Claude Code plugin 2.7.0: `/coquille-revue:apply-review` lists the annotations by pages of 50, fetches every page before changing anything and checks the counts of each page, and lets the user replace one chosen occurrence (`--occurrence`) instead of all of them or none. It still works with the WordPress plugin 2.6.x, without these two options: the minimum stays 2.6.0, the version that brought the alerts it relies on.
+
+### Changed
+
+- `apply --all --dry-run`: `each_occurrence` reads the texts of an option or a custom field one by one, in the order `--occurrence` counts them, instead of searching their JSON encoding, where an original text with a slash or a quote was not found (a single excerpt was shown).
+- The refusal of `apply` for several occurrences suggests `--occurrence=<n>` next to `--all`.
+- Admin page on multisite: the mode banner tells where the mode in force comes from (“Chosen for this site”, “Network default, inherited by this site”), followed by the form for the mode of the site and, for the super admin, the network settings form, which replaces the switch button.
+
+### Fixed
+
+- Admin page of a single site: editors no longer read “Set by the network administrator” next to the mode.
+
 ## [2.6.0] — 2026-10-12
 
 ### Breaking changes

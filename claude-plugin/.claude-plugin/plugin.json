@@ -1,6 +1,6 @@
 {
   "name": "coquille-revue",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Applies, with the user's approval, the corrections left by reviewers on a WordPress site running the Coquille Revue plugin (2.6.0 or later). Works through WP-CLI: no password, and the visitors' text never goes through a command line.",
   "author": {
     "name": "Atelier 4F Digital",
