@@ -1,5 +1,8 @@
 <?php
-// Shared helpers: REST calls as the script of the page sends them, rows written straight into the table, sent emails.
+// Shared helpers: REST calls as the script of the page sends them, rows written straight into the table, sent emails,
+// admin-post handlers.
+class Coquille_Revue_Test_Redirect extends Exception {}
+
 abstract class Coquille_Revue_Test_Case extends WP_UnitTestCase {
 
     // Emoji flags written out: black flag U+1F3F4, one Tag character per letter of the code (U+E0061 is "a",
@@ -99,5 +102,28 @@ abstract class Coquille_Revue_Test_Case extends WP_UnitTestCase {
 
     protected function sent_mails() {
         return tests_retrieve_phpmailer_instance()->mock_sent;
+    }
+
+    // An admin-post handler: ['redirect', location], ['die', message] or ['returned', '']. The redirect is stopped by an
+    // exception (the handlers end with exit), and refusals by WPDieException.
+    protected function run_handler($callback) {
+        $stop = function ($location) {
+            throw new Coquille_Revue_Test_Redirect($location); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test, never printed.
+        };
+        add_filter('wp_redirect', $stop);
+        try {
+            $callback();
+            return ['returned', ''];
+        } catch (Coquille_Revue_Test_Redirect $e) {
+            return ['redirect', $e->getMessage()];
+        } catch (WPDieException $e) {
+            return ['die', $e->getMessage()];
+        } finally {
+            remove_filter('wp_redirect', $stop);
+        }
+    }
+
+    protected function nonce($action) {
+        $_REQUEST['_wpnonce'] = wp_create_nonce($action);
     }
 }

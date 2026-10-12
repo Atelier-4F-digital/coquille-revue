@@ -1,8 +1,7 @@
 <?php
 // admin-post handlers: capability, token (nonce), confirmation box, network setting, current site only.
-// The redirect is stopped by an exception (the handlers end with exit), and refusals by WPDieException.
-class Coquille_Revue_Test_Redirect extends Exception {}
-
+// The redirect is stopped by an exception (the handlers end with exit), and refusals by WPDieException
+// (run_handler() of Coquille_Revue_Test_Case).
 class Test_Coquille_Revue_Admin_Actions extends Coquille_Revue_Test_Case {
 
     public function tear_down() {
@@ -10,28 +9,6 @@ class Test_Coquille_Revue_Admin_Actions extends Coquille_Revue_Test_Case {
         $_POST    = [];
         $_REQUEST = [];
         parent::tear_down();
-    }
-
-    // ['redirect', location], ['die', message] or ['returned', ''].
-    private function run_handler($callback) {
-        $stop = function ($location) {
-            throw new Coquille_Revue_Test_Redirect($location); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test, never printed.
-        };
-        add_filter('wp_redirect', $stop);
-        try {
-            $callback();
-            return ['returned', ''];
-        } catch (Coquille_Revue_Test_Redirect $e) {
-            return ['redirect', $e->getMessage()];
-        } catch (WPDieException $e) {
-            return ['die', $e->getMessage()];
-        } finally {
-            remove_filter('wp_redirect', $stop);
-        }
-    }
-
-    private function nonce($action) {
-        $_REQUEST['_wpnonce'] = wp_create_nonce($action);
     }
 
     public function test_change_status_needs_the_capability_and_the_token() {

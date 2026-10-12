@@ -28,15 +28,39 @@ add_action('init', function () {
     load_plugin_textdomain('coquille-revue', false, dirname(plugin_basename(__FILE__)) . '/languages');
 });
 
-// Public/private mode (network setting):
-// - If COQUILLE_REVUE_REQUIRE_LOGIN is defined in wp-config.php: it always wins
-// - Otherwise: option "coquille_revue_require_login" (0/1), private by default
+// Public/private mode, from the strongest to the weakest:
+// - COQUILLE_REVUE_REQUIRE_LOGIN defined in wp-config.php: it always wins (true = private, false = public)
+// - on multisite, the mode chosen for this site: option "coquille_revue_site_mode", public or private
+//   (missing, or any other value: the site inherits the network default)
+// - the network default, which is the only setting on a single site: option "coquille_revue_require_login"
+//   (network option, 0/1), private by default
 function coquille_revue_is_login_required() {
-    if (defined('COQUILLE_REVUE_REQUIRE_LOGIN')) return (bool) COQUILLE_REVUE_REQUIRE_LOGIN;
-    return (bool) get_site_option('coquille_revue_require_login', 1);
+    if (coquille_revue_login_mode_is_locked()) return (bool) COQUILLE_REVUE_REQUIRE_LOGIN;
+    $site = coquille_revue_site_mode();
+    return $site === 'inherit' ? coquille_revue_network_requires_login() : $site === 'private';
 }
 function coquille_revue_login_mode_is_locked() {
     return defined('COQUILLE_REVUE_REQUIRE_LOGIN');
+}
+function coquille_revue_network_requires_login() {
+    return (bool) get_site_option('coquille_revue_require_login', 1);
+}
+// Mode chosen for this site: public, private, or inherit. Always inherit on a single site.
+function coquille_revue_site_mode() {
+    if (!is_multisite()) return 'inherit';
+    $mode = get_option('coquille_revue_site_mode');
+    return in_array($mode, ['public', 'private'], true) ? $mode : 'inherit';
+}
+// Where the mode in force comes from: constant (wp-config.php), site (mode chosen for this site), network (network
+// default inherited by this site) or setting (single site).
+function coquille_revue_login_mode_source() {
+    if (coquille_revue_login_mode_is_locked()) return 'constant';
+    if (!is_multisite()) return 'setting';
+    return coquille_revue_site_mode() === 'inherit' ? 'network' : 'site';
+}
+// Network option, off by default: the administrators of each site may choose the mode of their own site.
+function coquille_revue_site_admins_choose_mode() {
+    return (bool) get_site_option('coquille_revue_site_admins_choose_mode', 0);
 }
 
 // Managing annotations (listing, changing a status, exporting): editors and above by default.
@@ -50,9 +74,14 @@ function coquille_revue_can_manage() {
 function coquille_revue_can_see_personal_data() {
     return current_user_can('manage_options');
 }
-// Public/private setting: it applies to the whole network, hence reserved to the super admin on multisite.
+// Public/private setting of a single site, or network default: reserved to the super admin on multisite.
 function coquille_revue_can_toggle_mode() {
     return current_user_can(is_multisite() ? 'manage_network_options' : 'manage_options');
+}
+// Mode of this site on multisite: the super admin, or an administrator of the site if the super admin allows it.
+function coquille_revue_can_choose_site_mode() {
+    if (!is_multisite()) return false;
+    return current_user_can('manage_network_options') || (coquille_revue_site_admins_choose_mode() && current_user_can('manage_options'));
 }
 // Thank-you email to the contributor: per-site setting, on by default.
 // When it is off, visitors are no longer asked for their email, and none is stored for them.
@@ -1139,6 +1168,8 @@ function coquille_revue_privacy_erase($email, $page = 1) {
 add_action('admin_post_coquille_revue_export', 'coquille_revue_handle_export');
 add_action('admin_post_coquille_revue_reset', 'coquille_revue_handle_reset');
 add_action('admin_post_coquille_revue_toggle_public', 'coquille_revue_handle_toggle_public');
+add_action('admin_post_coquille_revue_save_site_mode', 'coquille_revue_handle_save_site_mode');
+add_action('admin_post_coquille_revue_save_network_mode', 'coquille_revue_handle_save_network_mode');
 add_action('admin_post_coquille_revue_save_settings', 'coquille_revue_handle_save_settings');
 add_action('admin_post_coquille_revue_change_status', 'coquille_revue_handle_change_status');
 
@@ -1190,26 +1221,62 @@ function coquille_revue_handle_save_settings() {
     exit;
 }
 
+// Button of a single site (on multisite, it switches the network default, which the network form also sets).
 function coquille_revue_handle_toggle_public() {
     if (!coquille_revue_can_toggle_mode()) wp_die(esc_html__('Sorry, you are not allowed to do this.', 'coquille-revue'), 403);
     check_admin_referer('coquille_revue_toggle_public');
+    coquille_revue_refuse_locked_mode();
 
-    if (coquille_revue_login_mode_is_locked()) {
-        // Constant defined in wp-config.php → cannot be switched from the admin page
-        wp_safe_redirect(add_query_arg(
-            ['page' => 'coquille-revue', 'coquille_revue_msg' => 'mode_locked'],
-            admin_url('admin.php')
-        ));
-        exit;
-    }
-
-    $current = coquille_revue_is_login_required();
+    $current = coquille_revue_network_requires_login();
     update_site_option('coquille_revue_require_login', $current ? 0 : 1);
 
-    wp_safe_redirect(add_query_arg(
-        ['page' => 'coquille-revue', 'coquille_revue_msg' => !$current ? 'now_private' : 'now_public'],
-        admin_url('admin.php')
-    ));
+    $msg = is_multisite() ? 'network_mode_saved' : ($current ? 'now_public' : 'now_private');
+    coquille_revue_mode_redirect($msg);
+}
+
+// Mode of this site on multisite: inherit (the choice is deleted, the network default applies again), public or private.
+function coquille_revue_handle_save_site_mode() {
+    if (!coquille_revue_can_choose_site_mode()) wp_die(esc_html__('Sorry, you are not allowed to do this.', 'coquille-revue'), 403);
+    check_admin_referer('coquille_revue_save_site_mode');
+    coquille_revue_refuse_locked_mode();
+
+    $mode = isset($_POST['coquille_revue_site_mode']) && is_string($_POST['coquille_revue_site_mode']) ? sanitize_key(wp_unslash($_POST['coquille_revue_site_mode'])) : '';
+    if (!in_array($mode, ['inherit', 'public', 'private'], true)) {
+        coquille_revue_mode_redirect('mode_invalid');
+    }
+    if ($mode === 'inherit') {
+        delete_option('coquille_revue_site_mode');
+    } else {
+        update_option('coquille_revue_site_mode', $mode);
+    }
+    coquille_revue_mode_redirect('site_mode_saved');
+}
+
+// Network settings, for the super admin: default mode of the sites, and whether their administrators may choose theirs.
+// Turning that permission off keeps the modes already chosen by the sites.
+function coquille_revue_handle_save_network_mode() {
+    if (!is_multisite() || !coquille_revue_can_toggle_mode()) wp_die(esc_html__('Sorry, you are not allowed to do this.', 'coquille-revue'), 403);
+    check_admin_referer('coquille_revue_save_network_mode');
+    coquille_revue_refuse_locked_mode();
+
+    $mode = isset($_POST['coquille_revue_network_mode']) && is_string($_POST['coquille_revue_network_mode']) ? sanitize_key(wp_unslash($_POST['coquille_revue_network_mode'])) : '';
+    if (!in_array($mode, ['public', 'private'], true)) {
+        coquille_revue_mode_redirect('mode_invalid');
+    }
+    update_site_option('coquille_revue_require_login', $mode === 'private' ? 1 : 0);
+    update_site_option('coquille_revue_site_admins_choose_mode', empty($_POST['coquille_revue_site_admins_choose_mode']) ? 0 : 1);
+    coquille_revue_mode_redirect('network_mode_saved');
+}
+
+// Constant defined in wp-config.php: the mode cannot be changed from the admin page.
+function coquille_revue_refuse_locked_mode() {
+    if (coquille_revue_login_mode_is_locked()) {
+        coquille_revue_mode_redirect('mode_locked');
+    }
+}
+
+function coquille_revue_mode_redirect($msg) {
+    wp_safe_redirect(add_query_arg(['page' => 'coquille-revue', 'coquille_revue_msg' => $msg], admin_url('admin.php')));
     exit;
 }
 
@@ -2103,12 +2170,18 @@ if (defined('WP_CLI') && WP_CLI) {
         /**
          * Changes the status of an annotation; "applied" sends the thank-you email to the contributor.
          *
+         * Without arguments, shows the version of the plugin and the public or private mode in force on the site
+         * (read-only), as JSON: mode (public or private) and mode_source (constant: COQUILLE_REVUE_REQUIRE_LOGIN in
+         * wp-config.php; site: mode chosen for this site; network: network default inherited by this site; setting:
+         * the setting of a single site). On multisite, site_mode (inherit, public or private), network_default and
+         * site_admins_can_choose (whether the administrators of the sites may choose their mode) too.
+         *
          * ## OPTIONS
          *
-         * <id>
+         * [<id>]
          * : Annotation number.
          *
-         * <status>
+         * [<status>]
          * : New status.
          * ---
          * options:
@@ -2120,6 +2193,26 @@ if (defined('WP_CLI') && WP_CLI) {
          * ---
          */
         public function status($args) {
+            if (!$args) {
+                $report = [
+                    'plugin_version' => COQUILLE_REVUE_VERSION,
+                    'site_url'       => home_url(),
+                    'mode'           => coquille_revue_is_login_required() ? 'private' : 'public',
+                    'mode_source'    => coquille_revue_login_mode_source(),
+                ];
+                if (is_multisite()) {
+                    $report += [
+                        'site_mode'              => coquille_revue_site_mode(),
+                        'network_default'        => coquille_revue_network_requires_login() ? 'private' : 'public',
+                        'site_admins_can_choose' => coquille_revue_site_admins_choose_mode(),
+                    ];
+                }
+                WP_CLI::line(wp_json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                return;
+            }
+            if (count($args) < 2) {
+                WP_CLI::error('Give the annotation number and its new status (pending, in_progress, applied, rejected or archived), or no argument to show the mode of the site.');
+            }
             $id     = (int) $args[0];
             $result = coquille_revue_set_status($id, $args[1]);
             if (is_wp_error($result)) {
@@ -2504,6 +2597,9 @@ function coquille_revue_admin_page() {
         'now_private'       => ['success', esc_html__('Private mode is on: only logged-in users (contributors and above) can annotate.', 'coquille-revue')],
         /* translators: 1: name of the constant, 2: name of the configuration file */
         'mode_locked'       => ['error',   sprintf(esc_html__('The mode is locked by %1$s in %2$s. Remove the constant to switch it from this page.', 'coquille-revue'), '<code>COQUILLE_REVUE_REQUIRE_LOGIN</code>', '<code>wp-config.php</code>')],
+        'site_mode_saved'   => ['success', esc_html__('Mode of this site saved.', 'coquille-revue')],
+        'network_mode_saved' => ['success', esc_html__('Network settings saved.', 'coquille-revue')],
+        'mode_invalid'      => ['error',   esc_html__('Invalid mode: nothing was changed.', 'coquille-revue')],
         'status_changed'    => ['success', esc_html__('Status updated.', 'coquille-revue')],
         /* translators: %d: maximum number of thank-you emails per day for the site */
         'status_thanks_limited' => ['warning', sprintf(esc_html__('Status updated, but the thank-you email was not sent: the daily limit is reached (one email per address, %d per site).', 'coquille-revue'), (int) COQUILLE_REVUE_THANKS_PER_SITE)],
@@ -2518,8 +2614,10 @@ function coquille_revue_admin_page() {
         printf('<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr($level), wp_kses($text, ['strong' => [], 'code' => []]));
     }
 
-    // Public/private banner with its switch button
+    // Public/private banner: mode in force and where it comes from, with the switch button of a single site
     $is_private = coquille_revue_is_login_required();
+    $source     = coquille_revue_login_mode_source();
+    $network    = coquille_revue_network_requires_login() ? __('Private mode', 'coquille-revue') : __('Public mode', 'coquille-revue');
     printf('<div class="notice inline coquille-revue-mode %s"><p>', esc_attr($is_private ? 'notice-info' : 'notice-warning'));
     if ($is_private) {
         printf(
@@ -2540,23 +2638,78 @@ function coquille_revue_admin_page() {
         );
     }
     echo '</p>';
-    if (coquille_revue_login_mode_is_locked()) {
+    if ($source === 'constant') {
         printf(
             /* translators: %s: name of the configuration file */
             '<span class="coquille-revue-muted">' . esc_html__('Locked by %s', 'coquille-revue') . '</span>',
             '<code>wp-config.php</code>'
         );
-    } elseif (!coquille_revue_can_toggle_mode()) {
-        echo '<span class="coquille-revue-muted">' . esc_html__('Set by the network administrator', 'coquille-revue') . '</span>';
+    } elseif ($source === 'setting') {
+        if (coquille_revue_can_toggle_mode()) {
+            printf(
+                '<a class="button%s" href="%s">%s</a>',
+                $is_private ? ' button-primary' : '',
+                esc_url(wp_nonce_url(admin_url('admin-post.php?action=coquille_revue_toggle_public'), 'coquille_revue_toggle_public')),
+                $is_private ? esc_html__('Switch to public mode', 'coquille-revue') : esc_html__('Switch to private mode', 'coquille-revue')
+            );
+        }
     } else {
-        printf(
-            '<a class="button%s" href="%s">%s</a>',
-            $is_private ? ' button-primary' : '',
-            esc_url(wp_nonce_url(admin_url('admin-post.php?action=coquille_revue_toggle_public'), 'coquille_revue_toggle_public')),
-            $is_private ? esc_html__('Switch to public mode', 'coquille-revue') : esc_html__('Switch to private mode', 'coquille-revue')
-        );
+        if ($source === 'site') {
+            printf(
+                /* translators: %s: "Private mode" or "Public mode", the default mode of the network */
+                '<span class="coquille-revue-muted">' . esc_html__('Chosen for this site (network default: %s)', 'coquille-revue') . '</span>',
+                esc_html($network)
+            );
+        } else {
+            echo '<span class="coquille-revue-muted">' . esc_html__('Network default, inherited by this site', 'coquille-revue') . '</span>';
+        }
+        if (!coquille_revue_can_choose_site_mode()) {
+            echo '<span class="coquille-revue-muted">' . esc_html__('Set by the network administrator', 'coquille-revue') . '</span>';
+        }
     }
     echo '</div>';
+
+    // Multisite: mode of this site (super admin, or its administrators if the super admin allows it), then the
+    // network settings (super admin). Nothing to change while the constant locks the mode.
+    if ($source === 'site' || $source === 'network') {
+        if (coquille_revue_can_choose_site_mode()) {
+            printf('<form method="post" action="%s" class="coquille-revue-settings coquille-revue-mode-form">', esc_url(admin_url('admin-post.php')));
+            echo '<input type="hidden" name="action" value="coquille_revue_save_site_mode">';
+            wp_nonce_field('coquille_revue_save_site_mode');
+            echo '<label><strong>' . esc_html__('Mode of this site', 'coquille-revue') . '</strong> <select name="coquille_revue_site_mode">';
+            $choices = [
+                /* translators: %s: "Private mode" or "Public mode", the default mode of the network */
+                'inherit' => sprintf(__('Inherit the network default (%s)', 'coquille-revue'), $network),
+                'public'  => __('Public mode', 'coquille-revue'),
+                'private' => __('Private mode', 'coquille-revue'),
+            ];
+            foreach ($choices as $value => $label) {
+                printf('<option value="%s"%s>%s</option>', esc_attr($value), selected(coquille_revue_site_mode(), $value, false), esc_html($label));
+            }
+            echo '</select></label>';
+            echo '<button type="submit" class="button">' . esc_html__('Save the mode of this site', 'coquille-revue') . '</button>';
+            echo '</form>';
+        }
+        if (coquille_revue_can_toggle_mode()) {
+            printf('<form method="post" action="%s" class="coquille-revue-settings coquille-revue-mode-form">', esc_url(admin_url('admin-post.php')));
+            echo '<input type="hidden" name="action" value="coquille_revue_save_network_mode">';
+            wp_nonce_field('coquille_revue_save_network_mode');
+            echo '<fieldset><legend><strong>' . esc_html__('Network settings', 'coquille-revue') . '</strong></legend>';
+            echo '<label>' . esc_html__('Default mode of the sites', 'coquille-revue') . ' <select name="coquille_revue_network_mode">';
+            foreach (['private' => __('Private mode', 'coquille-revue'), 'public' => __('Public mode', 'coquille-revue')] as $value => $label) {
+                printf('<option value="%s"%s>%s</option>', esc_attr($value), selected(coquille_revue_network_requires_login() ? 'private' : 'public', $value, false), esc_html($label));
+            }
+            echo '</select></label>';
+            printf(
+                '<label><input type="checkbox" name="coquille_revue_site_admins_choose_mode" value="1"%1$s> %2$s</label>',
+                checked(coquille_revue_site_admins_choose_mode(), true, false),
+                esc_html__('Let the administrators of each site choose the mode of their own site. Turning this off keeps the modes they already chose.', 'coquille-revue')
+            );
+            echo '</fieldset>';
+            echo '<button type="submit" class="button">' . esc_html__('Save the network settings', 'coquille-revue') . '</button>';
+            echo '</form>';
+        }
+    }
 
     // Settings of this site, reserved to its administrators
     if (current_user_can('manage_options')) {
