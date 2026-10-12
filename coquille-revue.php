@@ -859,16 +859,20 @@ function coquille_revue_get_rows($status, $opts = []) {
 }
 
 // Reading in batches for the exports: each batch starts after the last id read, so that an annotation
-// added or moved during the export shifts nothing.
-function coquille_revue_row_batches($status, $personal = false) {
+// added or moved during the export shifts nothing. $limit and $offset read a single page ("wp coquille-revue list
+// --limit --page"): $limit annotations at most, after the first $offset ones, in the same order (newest first).
+function coquille_revue_row_batches($status, $personal = false, $limit = 0, $offset = 0) {
     $before = 0;
+    $left   = $limit > 0 ? $limit : PHP_INT_MAX;
     do {
-        $rows = coquille_revue_get_rows($status, ['before_id' => $before, 'personal' => $personal]);
+        $size = (int) min($left, COQUILLE_REVUE_EXPORT_BATCH);
+        $rows = coquille_revue_get_rows($status, ['before_id' => $before, 'personal' => $personal, 'limit' => $size, 'offset' => $before ? 0 : $offset]);
         if ($rows) {
             yield $rows;
             $before = (int) $rows[count($rows) - 1]['id'];
+            $left  -= count($rows);
         }
-    } while (count($rows) === COQUILLE_REVUE_EXPORT_BATCH);
+    } while (count($rows) === $size && $left > 0);
 }
 
 // Number of annotations of the site per status, in a single query.
@@ -1646,13 +1650,25 @@ function coquille_revue_json_payload($rows, $status, $count = null) {
 
 // Full JSON export (admin button and "wp coquille-revue list"), written batch by batch: the same text as a
 // wp_json_encode() of coquille_revue_json_payload() with every annotation, without keeping them in memory.
-function coquille_revue_output_json($status) {
-    $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
-    $head  = wp_json_encode(coquille_revue_json_payload([], $status, coquille_revue_count_by_status()[$status]), $flags);
+// With $limit ("wp coquille-revue list --limit --page"), only page $page: _meta.count stays the total number of
+// annotations with this status, and _meta.pagination gives page, per_page, total_pages and count_on_page.
+function coquille_revue_output_json($status, $limit = 0, $page = 1) {
+    $flags   = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+    $count   = coquille_revue_count_by_status()[$status];
+    $payload = coquille_revue_json_payload([], $status, $count);
+    if ($limit > 0) {
+        $payload['_meta']['pagination'] = [
+            'page'          => $page,
+            'per_page'      => $limit,
+            'total_pages'   => coquille_revue_page_count($count, $limit),
+            'count_on_page' => max(0, min($limit, $count - ($page - 1) * $limit)),
+        ];
+    }
+    $head = wp_json_encode($payload, $flags);
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON file download (attachment) or WP-CLI output, not HTML.
     echo substr($head, 0, -strlen("[]\n}"));
     $sep = "[\n";
-    foreach (coquille_revue_row_batches($status) as $rows) {
+    foreach (coquille_revue_row_batches($status, false, $limit, ($page - 1) * $limit) as $rows) {
         foreach ($rows as $row) {
             // A JSON string never holds a real line break: each start of line is a start of structure.
             // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON file download (attachment) or WP-CLI output, not HTML.
@@ -1661,6 +1677,11 @@ function coquille_revue_output_json($status) {
         }
     }
     echo $sep === "[\n" ? "[]\n}" : "\n    ]\n}";
+}
+
+// Number of pages of $per_page annotations: at least 1, an empty list being page 1.
+function coquille_revue_page_count($count, $per_page) {
+    return max(1, (int) ceil($count / $per_page));
 }
 
 // Origin of the annotation, as a fixed code: the author name of an anonymous visitor is never verified, nor the one of
@@ -1785,9 +1806,12 @@ if (defined('WP_CLI') && WP_CLI) {
     class Coquille_Revue_CLI {
 
         /**
-         * Lists the annotations in the JSON export format for Claude Code (no email or IP address).
+         * Lists the annotations in the JSON export format for Claude Code (no email or IP address), newest first.
          *
-         * The _meta.plugin_version key gives the version of the plugin.
+         * The _meta.plugin_version key gives the version of the plugin, and _meta.count the number of annotations with
+         * this status. With --limit, a single page is listed and _meta.pagination gives page, per_page, total_pages and
+         * count_on_page; the order (decreasing id) does not change from one page to the next, so that the pages read
+         * one after the other hold every annotation once, as long as none is added or changes status in between.
          *
          * ## OPTIONS
          *
@@ -1803,10 +1827,29 @@ if (defined('WP_CLI') && WP_CLI) {
          *   - archived
          * ---
          *
+         * [--limit=<n>]
+         * : Number of annotations per page, from 1. Without it, every annotation is listed.
+         *
+         * [--page=<n>]
+         * : Page to list, from 1 (with --limit; 1 by default).
+         *
          * @subcommand list
          */
         public function list_($args, $assoc) {
-            coquille_revue_output_json($assoc['status'] ?? 'pending');
+            $status = $assoc['status'] ?? 'pending';
+            $limit  = isset($assoc['limit']) ? self::whole_number($assoc['limit'], '--limit') : 0;
+            $page   = isset($assoc['page']) ? self::whole_number($assoc['page'], '--page') : 1;
+            if (isset($assoc['page']) && !$limit) {
+                WP_CLI::error('--page needs --limit, the number of annotations per page.');
+            }
+            if ($limit) {
+                $count = coquille_revue_count_by_status()[$status];
+                $pages = coquille_revue_page_count($count, $limit);
+                if ($page > $pages) {
+                    WP_CLI::error("Page {$page} does not exist: {$count} {$status} annotation" . ($count === 1 ? '' : 's') . ", {$pages} page" . ($pages === 1 ? '' : 's') . " of {$limit}.");
+                }
+            }
+            coquille_revue_output_json($status, $limit, $page);
             WP_CLI::line();
         }
 

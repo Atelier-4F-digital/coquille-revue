@@ -405,6 +405,79 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertSame('Bienvenue sur "notre" site. Plus loin : Bienvenu sur notre site.', get_post($post)->post_content);
     }
 
+    // Output of "wp coquille-revue list", decoded, or the error message of a refusal.
+    private function list_annotations($assoc) {
+        ob_start();
+        try {
+            (new Coquille_Revue_CLI())->list_([], $assoc);
+        } catch (Coquille_Revue_Test_CLI_Error $e) {
+            ob_end_clean();
+            return $e->getMessage();
+        }
+        return json_decode(ob_get_clean(), true);
+    }
+
+    public function test_list_pages_hold_every_annotation_once_in_a_stable_order() {
+        $ids = [];
+        for ($i = 0; $i < 7; $i++) {
+            $ids[] = $this->insert_annotation();
+        }
+        $this->insert_annotation(['status' => 'applied']);
+        $this->insert_annotation(['blog_id' => get_current_blog_id() + 100]);
+        $newest_first = array_reverse($ids);
+
+        $full = $this->list_annotations(['status' => 'pending']);
+        $this->assertArrayNotHasKey('pagination', $full['_meta'], 'without --limit, the export of 2.6.0');
+        $this->assertSame($newest_first, array_map('intval', array_column($full['annotations'], 'id')));
+
+        $read = [];
+        foreach ([1 => 3, 2 => 3, 3 => 1] as $page => $on_page) {
+            $list = $this->list_annotations(['status' => 'pending', 'limit' => '3', 'page' => (string) $page]);
+            $this->assertSame(7, $list['_meta']['count'], 'total of the status');
+            $this->assertSame(['page' => $page, 'per_page' => 3, 'total_pages' => 3, 'count_on_page' => $on_page], $list['_meta']['pagination']);
+            $this->assertCount($on_page, $list['annotations']);
+            $this->assertSame(array_slice($full['annotations'], ($page - 1) * 3, 3), $list['annotations'], "page {$page} is a slice of the full list");
+            $this->assertSame($list['annotations'], $this->list_annotations(['status' => 'pending', 'limit' => '3', 'page' => (string) $page])['annotations'], 'same page, same content');
+            $read = array_merge($read, array_map('intval', array_column($list['annotations'], 'id')));
+        }
+        $this->assertSame($newest_first, $read, 'every annotation once, newest first');
+        $this->assertSame(array_slice($full['annotations'], 0, 3), $this->list_annotations(['status' => 'pending', 'limit' => '3'])['annotations'], 'page 1 by default');
+
+        $applied = $this->list_annotations(['status' => 'applied', 'limit' => '10']);
+        $this->assertSame([1, ['page' => 1, 'per_page' => 10, 'total_pages' => 1, 'count_on_page' => 1]], [$applied['_meta']['count'], $applied['_meta']['pagination']]);
+        $empty = $this->list_annotations(['status' => 'archived', 'limit' => '10', 'page' => '1']);
+        $this->assertSame([0, ['page' => 1, 'per_page' => 10, 'total_pages' => 1, 'count_on_page' => 0], []], [$empty['_meta']['count'], $empty['_meta']['pagination'], $empty['annotations']]);
+    }
+
+    // A page larger than a batch of the export, or that starts inside one, is read in several batches.
+    public function test_a_page_across_export_batches() {
+        $ids = [];
+        for ($i = 0; $i < COQUILLE_REVUE_EXPORT_BATCH + 2; $i++) {
+            $ids[] = $this->insert_annotation();
+        }
+        $newest_first = array_reverse($ids);
+        $page_one     = $this->list_annotations(['limit' => (string) (COQUILLE_REVUE_EXPORT_BATCH + 1)]);
+        $this->assertSame(array_slice($newest_first, 0, COQUILLE_REVUE_EXPORT_BATCH + 1), array_map('intval', array_column($page_one['annotations'], 'id')));
+        $page_two = $this->list_annotations(['limit' => (string) (COQUILLE_REVUE_EXPORT_BATCH + 1), 'page' => '2']);
+        $this->assertSame([end($newest_first)], array_map('intval', array_column($page_two['annotations'], 'id')));
+        $this->assertSame(1, $page_two['_meta']['pagination']['count_on_page']);
+        $middle = $this->list_annotations(['limit' => '300', 'page' => '2']);
+        $this->assertSame(array_slice($newest_first, 300, 202), array_map('intval', array_column($middle['annotations'], 'id')));
+    }
+
+    public function test_list_refuses_invalid_pages() {
+        for ($i = 0; $i < 7; $i++) {
+            $this->insert_annotation();
+        }
+        foreach (['0', '-1', 'abc', '2.5', '', '1e3', true] as $value) {
+            $this->assertStringContainsString('--limit must be a whole number from 1', $this->list_annotations(['limit' => $value]), wp_json_encode($value));
+            $this->assertStringContainsString('--page must be a whole number from 1', $this->list_annotations(['limit' => '3', 'page' => $value]), wp_json_encode($value));
+        }
+        $this->assertStringContainsString('--page needs --limit', $this->list_annotations(['page' => '2']));
+        $this->assertSame('Page 4 does not exist: 7 pending annotations, 3 pages of 3.', $this->list_annotations(['limit' => '3', 'page' => '4']));
+        $this->assertSame('Page 2 does not exist: 0 archived annotations, 1 page of 10.', $this->list_annotations(['status' => 'archived', 'limit' => '10', 'page' => '2']));
+    }
+
     public function test_typographic_form_of_the_stored_text() {
         $post   = self::factory()->post->create(['post_content' => "L'equipe vous dit bonjour"]);
         $id     = $this->insert_annotation(['original_text' => 'L’equipe vous dit bonjour', 'suggestion' => 'L’équipe vous dit bonjour']);
