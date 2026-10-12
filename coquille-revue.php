@@ -2220,7 +2220,10 @@ if (defined('WP_CLI') && WP_CLI) {
                 $kses = has_filter('content_save_pre', 'wp_filter_post_kses');
                 if ($kses) kses_remove_filters();
                 if ($type === 'post') {
-                    $result = wp_update_post(wp_slash(['ID' => (int) $ref, $field => $after]), true); // creates a revision
+                    // WordPress keeps the text after the change in a revision. The text before it is saved first when the
+                    // latest revision does not hold it: a post created by an import or by WP-CLI has no revision at all.
+                    wp_save_post_revision((int) $ref);
+                    $result = wp_update_post(wp_slash(['ID' => (int) $ref, $field => $after]), true);
                 } elseif ($type === 'option') {
                     $result = update_option($ref, $after);
                 } elseif ($type === 'postmeta') {

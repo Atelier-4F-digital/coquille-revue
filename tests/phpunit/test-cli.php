@@ -487,6 +487,26 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertEquals((object) ['a' => 'Le chat', 'b' => ['c' => 'Le minou']], get_post_meta($post, 'plain', true));
     }
 
+    // WordPress only keeps the text after a change in a revision: the text before it is saved first, so that a post that
+    // had no revision (created by an import or by WP-CLI) can still be restored.
+    public function test_the_text_before_the_change_is_kept_in_a_revision() {
+        $post = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site.']);
+        $this->assertSame([], wp_get_post_revisions($post));
+        $id = $this->insert_annotation();
+        $on = ['type' => 'post', 'ref' => (string) $post];
+        $this->apply($id, $on + ['dry-run' => true]);
+        $this->assertSame([], wp_get_post_revisions($post), 'nothing saved by a dry run');
+
+        $this->assertTrue($this->apply($id, $on)['applied']);
+        $contents = fn() => array_values(wp_list_pluck(wp_get_post_revisions($post, ['orderby' => 'ID', 'order' => 'ASC']), 'post_content'));
+        $this->assertSame(['Bienvenu sur notre site.', 'Bienvenue sur notre site.'], $contents());
+
+        // The latest revision already holds the text before the change: it is not saved twice.
+        $next = $this->insert_annotation(['original_text' => 'Bienvenue sur notre site', 'suggestion' => 'Bienvenue sur notre site web']);
+        $this->assertTrue($this->apply($next, $on)['applied']);
+        $this->assertSame(['Bienvenu sur notre site.', 'Bienvenue sur notre site.', 'Bienvenue sur notre site web.'], $contents());
+    }
+
     // In an option or a custom field that holds several texts, the occurrences are numbered text after text, the same way
     // in each_occurrence and for --occurrence, even when the text holds a character that JSON escapes (/).
     public function test_occurrence_in_a_custom_field_with_several_texts() {
