@@ -403,6 +403,67 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertSame('Le minou dort. Le chien mange. Le minou joue. Le minou part.', get_post($post)->post_content);
     }
 
+    // Several typos on the same page: the user approves the dry runs of all of them, then each one is applied with its
+    // fingerprint. Without --all or --occurrence, the fingerprint leaves out the rest of the content, which the
+    // corrections applied before it changed.
+    public function test_several_approved_single_corrections_on_the_same_post() {
+        $post  = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site. Nous somme ouverts le lundi. Merci de votre visitte.']);
+        $on    = ['type' => 'post', 'ref' => (string) $post];
+        $ids   = [
+            $this->insert_annotation(),
+            $this->insert_annotation(['original_text' => 'Nous somme ouverts', 'suggestion' => 'Nous sommes ouverts']),
+            $this->insert_annotation(['original_text' => 'votre visitte', 'suggestion' => 'votre visite']),
+        ];
+        $approved = [];
+        foreach ($ids as $id) {
+            $dry = $this->apply($id, $on + ['dry-run' => true]);
+            $this->assertSame(1, $dry['occurrences']);
+            $approved[$id] = $dry['fingerprint'];
+        }
+        $this->assertCount(3, array_unique($approved));
+
+        foreach ($approved as $id => $fingerprint) {
+            $report = $this->apply($id, $on + ['expect' => $fingerprint]);
+            $this->assertIsArray($report, is_string($report) ? $report : '');
+            $this->assertTrue($report['applied']);
+            $this->assertSame($fingerprint, $report['fingerprint']);
+        }
+        $this->assertSame('Bienvenue sur notre site. Nous sommes ouverts le lundi. Merci de votre visite.', get_post($post)->post_content);
+    }
+
+    // What the fingerprint of a single occurrence still refuses, and --all, whose fingerprint covers the whole content.
+    public function test_a_single_occurrence_fingerprint_still_guards_its_target() {
+        $content = 'Bienvenu sur notre site. Le chat dort.';
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $id      = $this->insert_annotation();
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+        $dry     = $this->apply($id, $on + ['dry-run' => true]);
+
+        // Another location, another approved text, or --all: another fingerprint.
+        $other = self::factory()->post->create(['post_content' => $content]);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($id, ['type' => 'post', 'ref' => (string) $other, 'expect' => $dry['fingerprint']]));
+        file_put_contents($this->work . '/.coquille-revue/replacement.txt', 'Bienvenue sur notre beau site');
+        $this->assertStringContainsString('differ from the dry run', $this->apply($id, $on + ['expect' => $dry['fingerprint'], 'text-file' => '.coquille-revue/replacement.txt']));
+        $this->assertStringContainsString('differ from the dry run', $this->apply($id, $on + ['all' => true, 'expect' => $dry['fingerprint']]));
+
+        // A second occurrence appeared since the dry run: refused, whatever the fingerprint.
+        wp_update_post(['ID' => $post, 'post_content' => $content . ' Bienvenu sur notre site.']);
+        $this->assertStringContainsString('2 occurrences at this location', $this->apply($id, $on + ['expect' => $dry['fingerprint']]));
+        $this->assertSame($content . ' Bienvenu sur notre site.', get_post($post)->post_content);
+
+        // The text is gone: not found.
+        wp_update_post(['ID' => $post, 'post_content' => 'Le chat dort.']);
+        $this->assertStringContainsString('Original text not found', $this->apply($id, $on + ['expect' => $dry['fingerprint']]));
+
+        // --all: another correction elsewhere in the content changes its fingerprint.
+        wp_update_post(['ID' => $post, 'post_content' => 'Bienvenu sur notre site. Le chat dort. Bienvenu sur notre site.']);
+        $all = $this->apply($id, $on + ['all' => true, 'dry-run' => true]);
+        $cat = $this->insert_annotation(['original_text' => 'Le chat dort', 'suggestion' => 'Le chat dormait']);
+        $this->assertTrue($this->apply($cat, $on)['applied']);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($id, $on + ['all' => true, 'expect' => $all['fingerprint']]));
+        $this->assertSame('Bienvenu sur notre site. Le chat dormait. Bienvenu sur notre site.', get_post($post)->post_content);
+    }
+
     // In a short text, every excerpt of each_occurrence is the same whole text: each_occurrence_detail tells the
     // occurrences apart (position in characters, text around), and so does the target of --occurrence.
     public function test_the_detail_tells_apart_the_occurrences_of_a_short_text() {
@@ -485,6 +546,30 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertSame([2, ['a'], ['b', 'c']], [$report['occurrences'], $report['each_occurrence_detail'][0]['path'], $report['each_occurrence_detail'][1]['path']]);
         $this->assertTrue($this->apply_approved($id, $on + ['occurrence' => '2'])['applied']);
         $this->assertEquals((object) ['a' => 'Le chat', 'b' => ['c' => 'Le minou']], get_post_meta($post, 'plain', true));
+    }
+
+    // locate still lists a text stored in such a value, counted with its hidden contents as in 2.6.0, and marks it:
+    // Claude Code then leaves it to the user ("to change by hand") instead of answering "not found".
+    public function test_locate_marks_a_value_holding_objects() {
+        $post = self::factory()->post->create();
+        $id   = $this->insert_annotation(['original_text' => 'Le chat', 'suggestion' => 'Le minou']);
+        update_option('widget_coquille_revue_test', ['title' => new ArrayObject(['x' => 'Le chat', 'y' => 'Le chat'])]);
+        update_post_meta($post, 'hidden', new Coquille_Revue_Test_Hidden_Text());
+        update_post_meta($post, 'plain', (object) ['a' => 'Le chat']);
+        add_filter('pre_http_request', fn() => ['headers' => [], 'body' => '<p>Le chat</p>', 'response' => ['code' => 200, 'message' => 'OK'], 'cookies' => [], 'filename' => null]);
+
+        WP_CLI::$output = [];
+        (new Coquille_Revue_CLI())->locate([(string) $id]);
+        $found = [];
+        foreach (json_decode(implode("\n", WP_CLI::$output), true)['occurrences'] as $occurrence) {
+            if (in_array($occurrence['type'], ['option', 'postmeta'], true)) {
+                $found[$occurrence['field'] ?? $occurrence['ref']] = array_intersect_key($occurrence, ['count' => 0, 'objects' => 0, 'writable' => 0]);
+            }
+        }
+        $this->assertSame(['count' => 2, 'writable' => true, 'objects' => true], $found['widget_coquille_revue_test']);
+        $this->assertSame(['count' => 2, 'objects' => true], $found['hidden']);
+        $this->assertSame(['count' => 1], $found['plain']);
+        $this->assertStringContainsString('holds objects', $this->apply($id, ['type' => 'postmeta', 'ref' => (string) $post, 'field' => 'hidden', 'all' => true, 'dry-run' => true]));
     }
 
     // WordPress only keeps the text after a change in a revision: the text before it is saved first, so that a post that

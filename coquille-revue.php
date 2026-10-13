@@ -1965,7 +1965,9 @@ if (defined('WP_CLI') && WP_CLI) {
          *
          * Searches the annotated page, posts and pages (title, content, excerpt, menus), options,
          * custom fields (ACF), terms, theme and plugin files, and translations. A post occurrence
-         * gives the post status: a draft or a private post is not what visitors see.
+         * gives the post status: a draft or a private post is not what visitors see. An option or
+         * a custom field marked "objects": true holds objects other than plain ones (stdClass):
+         * apply refuses it, the text there can only be changed by hand.
          *
          * ## OPTIONS
          *
@@ -2001,16 +2003,18 @@ if (defined('WP_CLI') && WP_CLI) {
                     $like, $wpdb->esc_like('_transient_') . '%', $wpdb->esc_like('_site_transient_') . '%', $wpdb->esc_like('coquille_revue_') . '%'
                 ));
                 foreach ($options as $name) {
-                    if ($n = self::count_deep(get_option($name), $text)) {
-                        $occ[] = ['type' => 'option', 'ref' => $name, 'count' => $n, 'form' => $form, 'writable' => self::writable_option($name)];
+                    [$n, $mark] = self::locate_count(get_option($name), $text);
+                    if ($n) {
+                        $occ[] = ['type' => 'option', 'ref' => $name, 'count' => $n, 'form' => $form, 'writable' => self::writable_option($name)] + $mark;
                     }
                 }
 
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WP-CLI, read-only LIKE search across core tables (no WordPress API offers it).
                 $metas = $wpdb->get_results($wpdb->prepare("SELECT DISTINCT post_id, meta_key FROM {$wpdb->postmeta} WHERE meta_value LIKE %s", $like), ARRAY_A);
                 foreach ($metas as $m) {
-                    if ($n = self::count_deep(get_post_meta((int) $m['post_id'], $m['meta_key'], true), $text)) {
-                        $occ[] = ['type' => 'postmeta', 'ref' => (int) $m['post_id'], 'field' => $m['meta_key'], 'count' => $n, 'form' => $form];
+                    [$n, $mark] = self::locate_count(get_post_meta((int) $m['post_id'], $m['meta_key'], true), $text);
+                    if ($n) {
+                        $occ[] = ['type' => 'postmeta', 'ref' => (int) $m['post_id'], 'field' => $m['meta_key'], 'count' => $n, 'form' => $form] + $mark;
                     }
                 }
 
@@ -2058,10 +2062,13 @@ if (defined('WP_CLI') && WP_CLI) {
          * theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options), a
          * value that holds objects other than plain ones (stdClass).
          *
-         * The report gives a fingerprint of the planned change: the value as stored,
-         * the location, the form, the occurrences chosen and both texts. With
-         * --expect, the command refuses when it differs, for example when another
-         * correction changed the value since the dry run that the user approved.
+         * The report gives a fingerprint of the planned change: the location, the
+         * form, the occurrences chosen and both texts, and with --all or
+         * --occurrence the value as stored too. With --expect, the command refuses
+         * when it differs, for example when another correction changed the value
+         * since the dry run that the user approved. Without --all or --occurrence,
+         * a change elsewhere in the same value keeps the fingerprint: the single
+         * occurrence is still the target, and a second one is refused.
          *
          * ## OPTIONS
          *
@@ -2207,7 +2214,12 @@ if (defined('WP_CLI') && WP_CLI) {
                 WP_CLI::error("{$count} occurrences at this location: run the command again with --all --dry-run to show each of them to the user (each_occurrence_detail, numbered from 1), then with --occurrence=<n> for the one they choose, or with --all only if they confirm replacing all of them.");
             }
 
-            $fingerprint = self::fingerprint([$type, (string) $ref, (string) $field, $form, $occurrence ?: ($all ? 'all' : 'single'), $search, $replace, $before]);
+            // For --occurrence and --all, the fingerprint covers the whole value: the numbers and the occurrences replaced
+            // depend on all of it. For a single occurrence, only what makes it the target (location, form, both texts, a
+            // single occurrence): another approved correction elsewhere in the same content leaves it valid, while a
+            // second occurrence is refused above and a missing one is not found.
+            $mode        = $occurrence ?: ($all ? 'all' : 'single');
+            $fingerprint = self::fingerprint([$type, (string) $ref, (string) $field, $form, $mode, $search, $replace, $mode === 'single' ? $count : $before]);
             $report      = [
                 'applied'     => !$dry,
                 'type'        => $type,
@@ -2532,6 +2544,22 @@ if (defined('WP_CLI') && WP_CLI) {
             return 0;
         }
 
+        // Count of locate, and its mark. A value that holds objects other than plain ones is counted with their hidden
+        // contents (ArrayObject, protected or private properties), as in 2.6.0, and marked "objects": apply refuses it.
+        private static function locate_count($value, $text) {
+            return self::holds_objects($value) ? [self::count_hidden($value, $text), ['objects' => true]] : [self::count_deep($value, $text), []];
+        }
+
+        private static function count_hidden($value, $text) {
+            if (is_string($value)) return substr_count($value, $text);
+            if (is_array($value) || is_object($value)) {
+                $n = 0;
+                foreach ((array) $value as $v) $n += self::count_hidden($v, $text);
+                return $n;
+            }
+            return 0;
+        }
+
         // true when the value holds an object other than a plain one (stdClass), in a list or another object.
         private static function holds_objects($value) {
             if (is_object($value)) {
@@ -2551,8 +2579,8 @@ if (defined('WP_CLI') && WP_CLI) {
             return implode(', ', array_map(fn($form, $n) => "{$form}: {$n}", array_keys($counts), $counts));
         }
 
-        // Fingerprint of a change: a hash of the value as stored, the location, the form, the occurrences chosen and both
-        // texts. It holds no visitor text, so that it can go on a command line (--expect).
+        // Fingerprint of a change: a hash of the parts given by apply. It holds no visitor text, so that it can go on a
+        // command line (--expect).
         private static function fingerprint($parts) {
             return substr(hash('sha256', maybe_serialize($parts)), 0, 16);
         }
