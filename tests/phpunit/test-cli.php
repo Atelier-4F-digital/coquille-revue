@@ -700,4 +700,36 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $page = '<html><body><p>Bienvenu sur&nbsp;notre site</p></body></html>';
         $this->assertTrue($locate()['found_on_page']);
     }
+
+    // The page read again is the annotated one, at the address of the site: with plain permalinks, ?page_id=<n> or
+    // ?p=<n>, which 2.6.0 dropped (it read the home page and answered found_on_page false); with pretty permalinks,
+    // its path. The other parameters of the address are never sent.
+    public function test_locate_reads_the_annotated_page_with_plain_and_pretty_permalinks() {
+        $posts     = [
+            self::factory()->post->create(['post_type' => 'page', 'post_name' => 'annotated-page', 'post_content' => 'Bienvenu sur notre site']),
+            self::factory()->post->create(['post_name' => 'annotated-post', 'post_content' => 'Bienvenu sur notre site']),
+        ];
+        $requested = [];
+        add_filter('pre_http_request', function ($response, $args, $url) use ($posts, &$requested) {
+            $requested[] = $url;
+            $body = in_array($url, array_map('get_permalink', $posts), true) ? '<p>Bienvenu sur notre site</p>' : '<p>Accueil</p>';
+            return ['headers' => [], 'body' => "<html><body>{$body}</body></html>", 'response' => ['code' => 200, 'message' => 'OK'], 'cookies' => [], 'filename' => null];
+        }, 10, 3);
+
+        foreach (['' => ['/?page_id=%d', '/?p=%d'], '/%postname%/' => ['/annotated-page/', '/annotated-post/']] as $structure => $addresses) {
+            $this->set_permalink_structure($structure);
+            foreach ($posts as $i => $post) {
+                $address = home_url(sprintf($addresses[$i], $post));
+                $this->assertSame($address, get_permalink($post), $structure);
+                $sent = $address . (strpos($address, '?') ? '&' : '?') . 'utm_source=news&token=secret#top';
+                $id   = $this->insert_annotation(['url' => coquille_revue_clean_url($sent)]);
+
+                WP_CLI::$output = [];
+                $requested      = [];
+                (new Coquille_Revue_CLI())->locate([(string) $id]);
+                $this->assertTrue(json_decode(implode("\n", WP_CLI::$output), true)['found_on_page'], $address);
+                $this->assertSame([$address], $requested);
+            }
+        }
+    }
 }

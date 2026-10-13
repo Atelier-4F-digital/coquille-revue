@@ -54,7 +54,7 @@ Coquille Revue stores annotations in your own WordPress database. It sends nothi
 
 What is stored with each annotation:
 
-* the selected text, the remark, the page address (without query string or anchor), the position of the text in the page and the IP address of the submitter;
+* the selected text, the remark, the page address (without anchor, and without query string except the parameters that tell which content the page shows on a site without pretty permalinks, such as `?page_id=5`), the position of the text in the page and the IP address of the submitter;
 * for a visitor: the name and the email address, if they choose to give them (the email field is only shown when the thank-you email is on);
 * for a logged-in user: their display name, and the email address of their account if they are a member of the site and the thank-you email is on.
 
@@ -118,6 +118,7 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 * Multisite: each site can have its own public or private mode, set by the network administrator, or by the site's administrators if allowed. The network settings list the sites that have their own mode.
 * WP-CLI: `apply --occurrence=<n>` replaces a single occurrence chosen among several, and refuses it when the content changed since its dry run (`--expect`); `list --limit --page` lists by pages; `status` without arguments shows the mode in force and where it comes from.
 * WP-CLI `apply`: the user chooses the form of a text stored with both straight and typographic quotes, and the text before a change is kept in a revision even when the post had none.
+* Sites without pretty permalinks: annotations now point to the annotated page (`?page_id=5`), and `wp coquille-revue locate` finds the text on it.
 * Full list of changes: https://github.com/Atelier-4F-digital/coquille-revue/blob/main/CHANGELOG.md
 
 = 2.6.0 =

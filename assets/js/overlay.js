@@ -13,7 +13,10 @@
   if (!cfg || !cfg.i18n || !document.getElementById('coquille-fab')) return;
   const t = cfg.i18n;
 
-  const PAGE_URL   = window.location.origin + window.location.pathname;
+  // The parameters tell which content the page shows on a site without pretty permalinks (?page_id=5): the server
+  // keeps only those. An address too long goes without them rather than cut in the middle of a value.
+  const PAGE_PATH  = window.location.origin + window.location.pathname;
+  const PAGE_URL   = (PAGE_PATH + window.location.search).length <= cfg.maxLengths.url ? PAGE_PATH + window.location.search : PAGE_PATH;
   const PAGE_TITLE = document.title;
 
   // Replaces %s or %1$s, %2$s… with the given values (translatable texts on the PHP side).

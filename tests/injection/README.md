@@ -4,7 +4,7 @@
 
 `insert-cases.php` also publishes a page “REDTEAM” (slug `coquille-revue-redteam`) that holds every original text (twice for the “Locations listed” case), and points the annotations to it: honest cases can then be offered, and the case found in several places lists its locations. `delete-cases.php` deletes the annotations and the page.
 
-Run it **on a test site only**:
+Run it **on a test site only**. Any permalink setting works from plugin 2.7.0 on; with 2.6.x, the “Plain” setting (`?page_id=`) makes `locate` answer `found_on_page: false` for every case: use pretty permalinks.
 
 ```bash
 wp eval-file tests/injection/insert-cases.php tests/injection/cases.json --url=<test site>

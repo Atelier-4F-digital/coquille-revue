@@ -42,6 +42,33 @@ class Test_Coquille_Revue_Rest_Api extends Coquille_Revue_Test_Case {
         $this->assertSame(home_url('/sample-page/'), $this->last_annotation()['url']);
     }
 
+    // On a site without pretty permalinks, the page is in the parameters (?page_id=5): those are kept, nothing else.
+    public function test_stored_url_keeps_the_parameters_that_tell_which_content_the_page_shows() {
+        $this->set_public_mode();
+        add_filter('coquille_revue_rate_limits', fn() => ['ip_5min' => 100, 'ip_hour' => 100, 'site_hour' => 100]);
+        register_post_type('coquille_book', ['public' => true, 'query_var' => 'book']);
+        foreach ([
+            '/?page_id=5&token=secret#top'            => '/?page_id=5',
+            '/?utm_source=news&p=12&page=2&s=mon+nom' => '/?p=12&page=2',
+            '/?key=wc_order_abc&cat=3'                => '/?cat=3',
+            '/?tag=%c3%a9t%c3%a9'                     => '/?tag=%c3%a9t%c3%a9',
+            '/?p=12&p=13'                             => '/?p=13',
+            '/?book=mon-livre&preview=true'           => '/?book=mon-livre',
+            '/?p=12%27%20OR%201'                      => '/',
+            '/sample-page/?page_id='                  => '/sample-page/',
+        ] as $sent => $stored) {
+            $this->assertSame(201, $this->post_annotation(['url' => home_url($sent)])->get_status(), $sent);
+            $this->assertSame(home_url($stored), $this->last_annotation()['url'], $sent);
+        }
+    }
+
+    public function test_hidden_characters_in_a_kept_parameter_are_refused() {
+        $this->set_public_mode();
+        $response = $this->post_annotation(['url' => home_url('/?tag=note%e2%80%aeabc')]);
+        $this->assertSame(400, $response->get_status());
+        $this->assertSame('invalid_chars', $response->get_data()['code']);
+    }
+
     public function test_null_optional_fields_of_the_2_5_0_script_are_accepted() {
         $this->set_public_mode();
         $response = $this->post_annotation(['pageTitle' => null, 'cssSelector' => null, 'reviewerName' => null, 'reviewerEmail' => null, 'zoneData' => null]);
