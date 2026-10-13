@@ -64,7 +64,7 @@ How long: IP addresses are deleted after 30 days. A visitor's name and email add
 
 The plugin suggests a privacy policy text (Settings > Privacy) and supports the WordPress personal data export and erasure tools.
 
-If you use the optional Claude Code companion, Claude Code reads the text, the remark and the author name of the annotations through WP-CLI on your computer and sends them to Anthropic as part of your conversation. They also stay in the session data that Claude Code keeps on your computer (conversation history, saved command outputs), which the companion cannot erase: Claude Code keeps them as long as its own settings say (`cleanupPeriodDays`). Email and IP addresses are never part of what it reads.
+If you use the optional Claude Code companion, Claude Code reads the text, the remark and the author name of the annotations through WP-CLI on your computer and sends them to Anthropic as part of your conversation. They also stay in the session data that Claude Code keeps on your computer (conversation history, saved command outputs), which the companion cannot erase. Claude Code deletes them after 30 days by default (`cleanupPeriodDays` setting), but, since its version 2.1.248, it keeps by default with no age limit the sessions started or continued in Claude Desktop or Cowork (the `desktopSessionCleanupPeriodDays` setting gives them one); `claude purge` erases, after confirmation, what it keeps for a project. Source: https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically Email and IP addresses are never part of what it reads.
 
 == Installation ==
 

@@ -32,6 +32,7 @@ All notable changes to Coquille Revue. Format based on [Keep a Changelog](https:
   - it describes the page of a zone with the path and the parameters kept in its address (`/?page_id=12`), since the path alone is `/` for every page of a site without pretty permalinks;
   - an annotation whose every location `apply` cannot change (`"objects": true`, option that is not `writable`) is classified “to change by hand”, a fifth list of the report (in the rules of the exports too);
   - several approved single-occurrence corrections on the same page are applied one after the other, each with the `--expect` of its own dry run; when `apply` refuses, the skill runs the dry run again and asks again.
+- README files and `readme.txt`, personal data: Claude Code deletes its session data after 30 days by default (`cleanupPeriodDays`), but keeps by default with no age limit the sessions started or continued in Claude Desktop or Cowork (`desktopSessionCleanupPeriodDays`), with a link to the Claude Code documentation; `claude purge` erases what it keeps for a project.
 
 ### Fixed
 
