@@ -107,6 +107,7 @@ Vous avez trouvé une faille ? Merci de la signaler en privé : voir [SECURITY.m
 - **Visible** : texte, suggestion et nom pour les éditeurs et administrateurs ; adresse IP pour les administrateurs (page d'admin, export CSV). L'e-mail n'est affiché nulle part : il sert au remerciement et aux outils RGPD de WordPress. L'e-mail et l'IP ne sont **jamais** transmis à Claude Code.
 - **Durées** : l'adresse IP est effacée au bout de 30 jours ; l'e-mail et le nom d'un visiteur dans les 24 heures qui suivent le traitement de l'annotation (appliquée, rejetée ou archivée), et au plus tard au bout de 6 mois.
 - **Outils WordPress** : un texte est proposé pour votre politique de confidentialité (**Réglages > Confidentialité**), et les demandes d'export ou d'effacement de données (**Outils**) prennent en compte les annotations.
+- **Avec Claude Code** : le plugin Claude Code lit le texte, la suggestion et le nom de l'auteur des annotations (jamais l'e-mail ni l'IP). Ces textes passent dans la conversation, envoyée à Anthropic, et restent dans les données de session que Claude Code garde sur votre ordinateur (historique de la conversation, fichiers où il range les longues sorties de commandes). Le nettoyage de fin de tâche ne met à la corbeille que le dossier de travail `.coquille-revue/` : il ne peut pas effacer ces données, que Claude Code conserve selon ses propres réglages (`cleanupPeriodDays`).
 
 ## Bon à savoir
 

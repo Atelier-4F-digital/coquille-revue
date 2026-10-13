@@ -64,7 +64,7 @@ How long: IP addresses are deleted after 30 days. A visitor's name and email add
 
 The plugin suggests a privacy policy text (Settings > Privacy) and supports the WordPress personal data export and erasure tools.
 
-If you use the optional Claude Code companion, Claude Code reads the text, the remark and the author name of the annotations through WP-CLI on your computer and sends them to Anthropic as part of your conversation. Email and IP addresses are never part of what it reads.
+If you use the optional Claude Code companion, Claude Code reads the text, the remark and the author name of the annotations through WP-CLI on your computer and sends them to Anthropic as part of your conversation. They also stay in the session data that Claude Code keeps on your computer (conversation history, saved command outputs), which the companion cannot erase: Claude Code keeps them as long as its own settings say (`cleanupPeriodDays`). Email and IP addresses are never part of what it reads.
 
 == Installation ==
 
@@ -119,6 +119,7 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 * WP-CLI: `apply --occurrence=<n>` replaces a single occurrence chosen among several, and refuses it when the content changed since its dry run (`--expect`); `list --limit --page` lists by pages; `status` without arguments shows the mode in force and where it comes from.
 * WP-CLI `apply`: the user chooses the form of a text stored with both straight and typographic quotes, and the text before a change is kept in a revision even when the post had none.
 * Sites without pretty permalinks: annotations now point to the annotated page (`?page_id=5`), and `wp coquille-revue locate` finds the text on it.
+* Claude Code companion: the clean-up never deletes for good, and the session data that Claude Code keeps on the computer is now documented.
 * Full list of changes: https://github.com/Atelier-4F-digital/coquille-revue/blob/main/CHANGELOG.md
 
 = 2.6.0 =
