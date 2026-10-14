@@ -403,11 +403,11 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
         $this->assertSame('Le minou dort. Le chien mange. Le minou joue. Le minou part.', get_post($post)->post_content);
     }
 
-    // Several typos on the same page: the user approves the dry runs of all of them, then each one is applied with its
-    // fingerprint. Without --all or --occurrence, the fingerprint leaves out the rest of the content, which the
-    // corrections applied before it changed.
+    // Several typos on the same page, more than 20 characters apart: the user approves the dry runs of all of them, then
+    // each one is applied with its fingerprint. Without --all or --occurrence, the fingerprint leaves out the rest of
+    // the content, which the corrections applied before it changed.
     public function test_several_approved_single_corrections_on_the_same_post() {
-        $post  = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site. Nous somme ouverts le lundi. Merci de votre visitte.']);
+        $post  = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site, nous vous attendons. Nous somme ouverts le lundi et le mardi matin. Merci de votre visitte et à bientôt.']);
         $on    = ['type' => 'post', 'ref' => (string) $post];
         $ids   = [
             $this->insert_annotation(),
@@ -428,7 +428,95 @@ class Test_Coquille_Revue_Cli extends Coquille_Revue_Test_Case {
             $this->assertTrue($report['applied']);
             $this->assertSame($fingerprint, $report['fingerprint']);
         }
-        $this->assertSame('Bienvenue sur notre site. Nous sommes ouverts le lundi. Merci de votre visite.', get_post($post)->post_content);
+        $this->assertSame('Bienvenue sur notre site, nous vous attendons. Nous sommes ouverts le lundi et le mardi matin. Merci de votre visite et à bientôt.', get_post($post)->post_content);
+    }
+
+    // Two typos less than 20 characters apart: once the first one is corrected, the fingerprint of the second one no
+    // longer fits, since the text right next to it changed. Its new dry run shows the new text around it, and the
+    // fingerprint of that dry run applies it.
+    public function test_a_correction_right_next_to_another_one_needs_a_new_dry_run() {
+        $post   = self::factory()->post->create(['post_content' => 'Nous somme ouvert le lundi.']);
+        $on     = ['type' => 'post', 'ref' => (string) $post];
+        $first  = $this->insert_annotation(['original_text' => 'Nous somme', 'suggestion' => 'Nous sommes']);
+        $second = $this->insert_annotation(['original_text' => 'ouvert le', 'suggestion' => 'ouverts le']);
+        $dry1   = $this->apply($first, $on + ['dry-run' => true]);
+        $dry2   = $this->apply($second, $on + ['dry-run' => true]);
+
+        $this->assertTrue($this->apply($first, $on + ['expect' => $dry1['fingerprint']])['applied']);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($second, $on + ['expect' => $dry2['fingerprint']]));
+        $this->assertSame('Nous sommes ouvert le lundi.', get_post($post)->post_content);
+
+        $again = $this->apply($second, $on + ['dry-run' => true]);
+        $this->assertNotSame($dry2['fingerprint'], $again['fingerprint']);
+        $this->assertStringContainsString('Nous sommes ouvert le', $again['before']);
+        $this->assertTrue($this->apply($second, $on + ['expect' => $again['fingerprint']])['applied']);
+        $this->assertSame('Nous sommes ouverts le lundi.', get_post($post)->post_content);
+    }
+
+    // A suggestion that holds the original text ("nos produit" → "nos produits", a plural or a feminine): once the
+    // correction is applied, the original text is still there once. The fingerprint counts the replacement text
+    // already in the value and covers the characters around the occurrence: the same command, an identical annotation
+    // of another reviewer or a correction made by hand meanwhile is refused, and an applied annotation too.
+    public function test_a_correction_is_never_applied_twice() {
+        $content = 'Découvrez nos produit et nos services.';
+        $post    = self::factory()->post->create(['post_content' => $content]);
+        $on      = ['type' => 'post', 'ref' => (string) $post];
+        $fields  = ['original_text' => 'nos produit', 'suggestion' => 'nos produits'];
+        $first   = $this->insert_annotation($fields);
+        $twin    = $this->insert_annotation($fields);
+        $dry     = $this->apply($first, $on + ['dry-run' => true]);
+        $this->assertSame($dry['fingerprint'], $this->apply($twin, $on + ['dry-run' => true])['fingerprint'], 'identical annotations, same dry run');
+
+        $this->assertTrue($this->apply($first, $on + ['expect' => $dry['fingerprint']])['applied']);
+        $this->assertSame('Découvrez nos produits et nos services.', get_post($post)->post_content);
+
+        // The same command again, then the identical annotation with the fingerprint of its own dry run: refused.
+        $this->assertStringContainsString('differ from the dry run', $this->apply($first, $on + ['expect' => $dry['fingerprint']]));
+        $this->assertStringContainsString('differ from the dry run', $this->apply($twin, $on + ['expect' => $dry['fingerprint']]));
+        $this->assertSame('Découvrez nos produits et nos services.', get_post($post)->post_content);
+
+        // Once set to "applied", the annotation is refused even with a new dry run.
+        coquille_revue_set_status($first, 'applied');
+        $this->assertStringContainsString("Annotation {$first} is applied", $this->apply($first, $on + ['dry-run' => true]));
+
+        // The owner of the site corrected the text by hand while the user was approving the dry run: refused.
+        wp_update_post(['ID' => $post, 'post_content' => $content]);
+        $late = $this->apply($twin, $on + ['dry-run' => true]);
+        wp_update_post(['ID' => $post, 'post_content' => 'Découvrez nos produits et nos services.']);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($twin, $on + ['expect' => $late['fingerprint']]));
+        $this->assertSame('Découvrez nos produits et nos services.', get_post($post)->post_content);
+    }
+
+    // The approved text moved into another sentence before the change: the characters around it differ, refused.
+    public function test_a_text_moved_elsewhere_is_refused() {
+        $post = self::factory()->post->create(['post_content' => 'Le chat dort au soleil. Il fait beau.']);
+        $on   = ['type' => 'post', 'ref' => (string) $post];
+        $id   = $this->insert_annotation(['original_text' => 'Le chat dort au soleil', 'suggestion' => 'Le chat dormait au soleil']);
+        $dry  = $this->apply($id, $on + ['dry-run' => true]);
+
+        $moved = 'Il pleut. Ne dites jamais que Le chat dort au soleil pendant la visite.';
+        wp_update_post(['ID' => $post, 'post_content' => $moved]);
+        $this->assertStringContainsString('differ from the dry run', $this->apply($id, $on + ['expect' => $dry['fingerprint']]));
+        $this->assertSame($moved, get_post($post)->post_content);
+
+        // Back where the user saw it: the same fingerprint fits.
+        wp_update_post(['ID' => $post, 'post_content' => 'Le chat dort au soleil. Il fait beau.']);
+        $this->assertTrue($this->apply($id, $on + ['expect' => $dry['fingerprint']])['applied']);
+        $this->assertSame('Le chat dormait au soleil. Il fait beau.', get_post($post)->post_content);
+    }
+
+    // Only a pending or in-progress annotation can be applied, dry run included.
+    public function test_only_an_open_annotation_can_be_applied() {
+        $post = self::factory()->post->create(['post_content' => 'Bienvenu sur notre site.']);
+        $on   = ['type' => 'post', 'ref' => (string) $post];
+        foreach (['applied', 'rejected', 'archived'] as $status) {
+            $id = $this->insert_annotation(['status' => $status]);
+            $this->assertStringContainsString("Annotation {$id} is {$status}: only a pending or in_progress annotation", $this->apply($id, $on + ['dry-run' => true]), $status);
+            $this->assertStringContainsString("Annotation {$id} is {$status}", $this->apply($id, $on), $status);
+        }
+        $this->assertSame('Bienvenu sur notre site.', get_post($post)->post_content);
+        $this->assertTrue($this->apply($this->insert_annotation(['status' => 'in_progress']), $on)['applied']);
+        $this->assertSame('Bienvenue sur notre site.', get_post($post)->post_content);
     }
 
     // What the fingerprint of a single occurrence still refuses, and --all, whose fingerprint covers the whole content.

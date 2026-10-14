@@ -2060,15 +2060,19 @@ if (defined('WP_CLI') && WP_CLI) {
          * annotation or an approved text with alerts (unless --alerts-reviewed), an
          * option outside the list of site texts (blogname, blogdescription, widget_*,
          * theme_mods_*, ACF options_*; filter coquille_revue_cli_writable_options), a
-         * value that holds objects other than plain ones (stdClass).
+         * value that holds objects other than plain ones (stdClass), an annotation
+         * that is not pending or in_progress (already applied, rejected, archived).
          *
          * The report gives a fingerprint of the planned change: the location, the
          * form, the occurrences chosen and both texts, and with --all or
          * --occurrence the value as stored too. With --expect, the command refuses
          * when it differs, for example when another correction changed the value
          * since the dry run that the user approved. Without --all or --occurrence,
-         * a change elsewhere in the same value keeps the fingerprint: the single
-         * occurrence is still the target, and a second one is refused.
+         * it also covers the number of times the replacement text is already in the
+         * value and the 20 characters on each side of the single occurrence: a
+         * correction already applied, a text moved elsewhere or a correction right
+         * next to it changes the fingerprint, a change further away in the same
+         * value keeps it, and a second occurrence is refused.
          *
          * ## OPTIONS
          *
@@ -2139,7 +2143,12 @@ if (defined('WP_CLI') && WP_CLI) {
             if ($forced_form !== null && !in_array($forced_form, ['exact', 'straight_quotes', 'nbsp_entity'], true)) {
                 WP_CLI::error('--form must be exact, straight_quotes or nbsp_entity, as reported by locate.');
             }
-            $row     = self::row((int) $args[0]);
+            $row = self::row((int) $args[0]);
+            // An applied correction whose suggestion holds the original text ("nos produit" → "nos produits") would be
+            // applied a second time; a rejected or archived annotation was set aside by a person.
+            if (!in_array($row['status'], ['pending', 'in_progress'], true)) {
+                WP_CLI::error("Annotation {$row['id']} is {$row['status']}: only a pending or in_progress annotation can be applied. Nothing was changed.");
+            }
             $search  = self::search_text($row);
             $replace = isset($assoc['text-file']) ? self::read_replacement($assoc['text-file']) : (string) $row['suggestion'];
             $dry     = !empty($assoc['dry-run']);
@@ -2215,11 +2224,15 @@ if (defined('WP_CLI') && WP_CLI) {
             }
 
             // For --occurrence and --all, the fingerprint covers the whole value: the numbers and the occurrences replaced
-            // depend on all of it. For a single occurrence, only what makes it the target (location, form, both texts, a
-            // single occurrence): another approved correction elsewhere in the same content leaves it valid, while a
-            // second occurrence is refused above and a missing one is not found.
+            // depend on all of it. For a single occurrence, what makes it the target: the location, the form, both texts,
+            // a single occurrence, the number of times the replacement text is already in the value (a correction
+            // already applied, through an identical annotation or by hand, changes it) and the characters on each side
+            // of the occurrence (a text moved into another sentence, or a correction right next to it, changes them).
+            // Another approved correction further away in the same content leaves it valid, a second occurrence is
+            // refused above and a missing one is not found.
             $mode        = $occurrence ?: ($all ? 'all' : 'single');
-            $fingerprint = self::fingerprint([$type, (string) $ref, (string) $field, $form, $mode, $search, $replace, $mode === 'single' ? $count : $before]);
+            $guard       = $mode === 'single' ? [$count, self::count_text($before, $replace), self::surroundings($before, $search)] : $before;
+            $fingerprint = self::fingerprint([$type, (string) $ref, (string) $field, $form, $mode, $search, $replace, $guard]);
             $report      = [
                 'applied'     => !$dry,
                 'type'        => $type,
@@ -2583,6 +2596,32 @@ if (defined('WP_CLI') && WP_CLI) {
         // command line (--expect).
         private static function fingerprint($parts) {
             return substr(hash('sha256', maybe_serialize($parts)), 0, 16);
+        }
+
+        // Characters on each side of a single occurrence that its fingerprint covers.
+        private const FINGERPRINT_CONTEXT = 20;
+
+        // Number of times a text is in a value, counted like count_deep; 0 for an empty text (a deletion).
+        private static function count_text($value, $text) {
+            return $text === '' ? 0 : self::count_deep($value, $text);
+        }
+
+        // The characters on each side of the first occurrence of $needle in the value, and the keys of its text when the
+        // value is a list (option, custom field).
+        private static function surroundings($value, $needle) {
+            $first = 1;
+            $hit   = null;
+            self::replace_nth($value, $needle, $needle, $first, $hit);
+            if ($hit === null) {
+                WP_CLI::error('Original text not found at this location.');
+            }
+            [$text, $pos, , $path] = $hit;
+            $offset = mb_strlen(substr($text, 0, $pos));
+            return [
+                mb_substr($text, max(0, $offset - self::FINGERPRINT_CONTEXT), min(self::FINGERPRINT_CONTEXT, $offset)),
+                mb_substr($text, $offset + mb_strlen($needle), self::FINGERPRINT_CONTEXT),
+                $path,
+            ];
         }
 
         private static function replace_deep($value, $search, $replace) {
