@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# coquille-revue-cli: the only way for the apply-review skill to reach WP-CLI.
+#
+# It runs a closed list of "wp coquille-revue" commands and refuses, before anything runs, everything else: another
+# command or an alias, any other option (the WP-CLI global options --exec and --require run PHP code, --ssh and
+# --http reach another server, --path another site), a value outside its strict format (spaces, control or shell
+# characters, non-ASCII letters), an option given twice, a second number. The words it accepts go to WP-CLI as they
+# are: no shell reads them again.
+#
+# WP-CLI command: COQUILLE_REVUE_WP, a setting of the user, otherwise "wp". Site address: --url, otherwise
+# COQUILLE_REVUE_URL. Exit code 2 when refused, otherwise the exit code of WP-CLI.
+#
+# Written for bash 3.2 (macOS) and later, and for Git Bash on Windows. Character lists are spelled out instead of
+# ranges such as a-z, which match other letters in some locales.
+
+usage() {
+  cat <<'EOF'
+Usage: coquille-revue-cli <command> [<id>] [--url=<site address>] [options]
+
+  status                    plugin version, site address, public or private mode (read-only)
+  list                      annotations as JSON [--status=pending|in_progress] [--limit=<n>] [--page=<n>]
+  locate <id>               where the original text is stored (read-only)
+  preview <id>              dry run of apply (read-only): --type=<type> --ref=<ref> [apply options]
+  apply <id>                replaces the text: --type=<type> --ref=<ref> [apply options] [--expect=<fingerprint>]
+  set-status <id> <status>  applied or rejected (applied sends the thank-you email)
+
+Types: post, option, postmeta, term. Apply options: --field=<field>, --form=exact|straight_quotes|nbsp_entity,
+--all, --occurrence=<n>, --text-file=.coquille-revue/<name>.txt, --alerts-reviewed.
+Options are written --name=value (flags: --all, --alerts-reviewed); nothing else is accepted.
+WP-CLI command: COQUILLE_REVUE_WP, otherwise wp. Site address: --url, otherwise COQUILLE_REVUE_URL.
+EOF
+}
+
+refuse() {
+  printf 'coquille-revue-cli: refused, nothing was run: %s\n' "$1" >&2
+  exit 2
+}
+
+DIGITS=0123456789
+LOWER=abcdefghijklmnopqrstuvwxyz
+UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+ALNUM="$LOWER$UPPER$DIGITS"
+
+RE_ID="^[123456789][$DIGITS]{0,9}\$"
+RE_COUNT="^[123456789][$DIGITS]{0,5}\$"
+RE_FINGERPRINT="^[${DIGITS}abcdef]{16}\$"
+RE_URL="^(https?://)?[$ALNUM]([$ALNUM.-]{0,252}[$ALNUM])?(:[$DIGITS]{1,5})?(/[$ALNUM._~/-]{0,200})?\$"
+RE_KEY="^[${ALNUM}_][${ALNUM}_.-]{0,190}\$"
+RE_TEXT_FILE="^\\.coquille-revue/[${ALNUM}_-]{1,64}\\.txt\$"
+RE_OPTION_NAME="^--[$LOWER-]{1,30}\$"
+
+# Name of an option for a message, only when it is made of plain letters: a refused value is never repeated.
+option_name() {
+  local name=${1%%=*}
+  if [[ $name =~ $RE_OPTION_NAME ]]; then
+    printf '%s' "$name"
+  else
+    printf 'an argument'
+  fi
+}
+
+# Splits COQUILLE_REVUE_WP into words as a shell would, without running anything: single and double quotes and
+# backslashes are read; variables, $(...), backquotes and the characters ; & | < > ( ) are refused.
+split_command() {
+  local s=$1 n=${#1} i=0 c next quote= word= started=0
+  WP_COMMAND=()
+  while [ "$i" -lt "$n" ]; do
+    c=${s:$i:1}
+    if [ -n "$quote" ]; then
+      if [ "$c" = "$quote" ]; then
+        quote=
+      elif [ "$quote" = '"' ] && [ "$c" = '\' ]; then
+        next=${s:$((i + 1)):1}
+        case $next in
+          '"' | '\' | '$' | '`') word=$word$next; i=$((i + 1)) ;;
+          *) word=$word$c ;;
+        esac
+      elif [ "$quote" = '"' ] && { [ "$c" = '$' ] || [ "$c" = '`' ]; }; then
+        return 1
+      else
+        word=$word$c
+      fi
+    else
+      case $c in
+        ' ' | "$TAB")
+          if [ "$started" = 1 ]; then WP_COMMAND+=("$word"); fi
+          word= started=0 ;;
+        "'" | '"') quote=$c; started=1 ;;
+        '\')
+          i=$((i + 1))
+          [ "$i" -lt "$n" ] || return 1
+          word=$word${s:$i:1}; started=1 ;;
+        ';' | '&' | '|' | '<' | '>' | '(' | ')' | '$' | '`') return 1 ;;
+        *) word=$word$c; started=1 ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  [ -z "$quote" ] || return 1
+  if [ "$started" = 1 ]; then WP_COMMAND+=("$word"); fi
+  [ "${#WP_COMMAND[@]}" -gt 0 ]
+}
+
+TAB=$(printf '\t')
+CONTROL=$(printf '\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177')
+
+[ "$#" -gt 0 ] || { usage >&2; exit 2; }
+case $1 in
+  help | --help) usage; exit 0 ;;
+  status | list | locate | preview | apply | set-status) command=$1 ;;
+  *) refuse "unknown command (accepted: status, list, locate, preview, apply, set-status)" ;;
+esac
+shift
+[ "$#" -le 16 ] || refuse "too many arguments"
+
+case $command in
+  status | locate | set-status) accepted=' --url ' ;;
+  list) accepted=' --url --status --limit --page ' ;;
+  preview) accepted=' --url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed ' ;;
+  apply) accepted=' --url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed --expect ' ;;
+esac
+
+numbers=()
+options=()
+seen=' '
+url= type= ref= field= all= occurrence=
+for arg in "$@"; do
+  [ "${#arg}" -le 300 ] || refuse "argument longer than 300 characters"
+  case $arg in
+    *["$CONTROL"]*) refuse "control character in an argument" ;;
+  esac
+  case $arg in
+    --*=*) name=${arg%%=*} value=${arg#*=} ;;
+    --*) name=$arg value= ;;
+    *) numbers+=("$arg"); continue ;;
+  esac
+  case $seen in
+    *" $name "*) refuse "$(option_name "$name") given twice" ;;
+  esac
+  seen="$seen$name "
+  case $accepted in
+    *" $name "*) ;;
+    *)
+      if [ "$name" = --dry-run ]; then
+        refuse "apply does not take --dry-run: the dry run is coquille-revue-cli preview"
+      fi
+      refuse "$(option_name "$name") is not accepted by $command"
+      ;;
+  esac
+  case $name in
+    --all | --alerts-reviewed)
+      [ "$arg" = "$name" ] || refuse "$name takes no value" ;;
+    *)
+      [ "$arg" != "$name" ] || refuse "$name needs a value, written $name=<value>" ;;
+  esac
+  case $name in
+    --url)
+      [[ $value =~ $RE_URL ]] || refuse "--url must be a site address such as https://example.com/site/ (ASCII letters, digits, . - _ ~ /, no parameters)"
+      url=$value
+      continue ;;
+    --status)
+      case $value in
+        pending | in_progress) ;;
+        *) refuse "--status must be pending or in_progress" ;;
+      esac ;;
+    --limit | --page | --occurrence)
+      [[ $value =~ $RE_COUNT ]] || refuse "$name must be a whole number from 1 to 999999" ;;
+    --type)
+      case $value in
+        post | option | postmeta | term) type=$value ;;
+        *) refuse "--type must be post, option, postmeta or term" ;;
+      esac ;;
+    --ref) ref=$value ;;
+    --field) field=$value ;;
+    --form)
+      case $value in
+        exact | straight_quotes | nbsp_entity) ;;
+        *) refuse "--form must be exact, straight_quotes or nbsp_entity" ;;
+      esac ;;
+    --text-file)
+      [[ $value =~ $RE_TEXT_FILE ]] || refuse "--text-file must be a .txt file of the .coquille-revue folder, written .coquille-revue/<name>.txt (letters, digits, _ -)" ;;
+    --expect)
+      [[ $value =~ $RE_FINGERPRINT ]] || refuse "--expect must be the fingerprint of a dry run: 16 characters, 0-9 and a-f" ;;
+    --all) all=1 ;;
+  esac
+  [ "$name" != --occurrence ] || occurrence=1
+  options+=("$arg")
+done
+
+case $command in
+  status | list)
+    [ "${#numbers[@]}" -eq 0 ] || refuse "$command takes no number or other word" ;;
+  locate | preview | apply)
+    [ "${#numbers[@]}" -eq 1 ] || refuse "$command takes a single annotation number"
+    [[ ${numbers[0]} =~ $RE_ID ]] || refuse "the annotation number must be a whole number from 1" ;;
+  set-status)
+    [ "${#numbers[@]}" -eq 2 ] || refuse "set-status takes an annotation number and a status"
+    [[ ${numbers[0]} =~ $RE_ID ]] || refuse "the annotation number must be a whole number from 1"
+    case ${numbers[1]} in
+      applied | rejected) ;;
+      *) refuse "the new status must be applied or rejected" ;;
+    esac ;;
+esac
+
+if [ "$command" = preview ] || [ "$command" = apply ]; then
+  [ -n "$type" ] || refuse "$command needs --type=<type>, as reported by locate"
+  case $seen in
+    *' --ref '*) ;;
+    *) refuse "$command needs --ref=<ref>, as reported by locate" ;;
+  esac
+  case $type in
+    option)
+      [[ $ref =~ $RE_KEY ]] || refuse "--ref of an option must be its name (letters, digits, _ . -)"
+      case $seen in
+        *' --field '*) refuse "--field is not used with --type=option" ;;
+      esac ;;
+    *)
+      [[ $ref =~ $RE_ID ]] || refuse "--ref of a $type must be its number" ;;
+  esac
+  case $seen in
+    *' --field '*)
+      case $type:$field in
+        post:post_title | post:post_content | post:post_excerpt | term:name | term:description) ;;
+        postmeta:*) [[ $field =~ $RE_KEY ]] || refuse "--field of a custom field must be its meta key (letters, digits, _ . -)" ;;
+        *) refuse "--field of a post is post_title, post_content or post_excerpt; of a term, name or description" ;;
+      esac ;;
+    *)
+      [ "$type" != postmeta ] || refuse "--type=postmeta needs --field=<meta key>" ;;
+  esac
+  [ -z "$all" ] || [ -z "$occurrence" ] || refuse "--all and --occurrence cannot be used together"
+fi
+
+if [ -z "$url" ]; then
+  url=${COQUILLE_REVUE_URL-}
+  [ -n "$url" ] || refuse "no site address: give --url=<site address>, or set COQUILLE_REVUE_URL"
+  [[ $url =~ $RE_URL ]] || refuse "COQUILLE_REVUE_URL must be a site address such as https://example.com/site/ (ASCII letters, digits, . - _ ~ /, no parameters)"
+fi
+
+if [ -n "${COQUILLE_REVUE_WP-}" ]; then
+  split_command "$COQUILLE_REVUE_WP" || refuse "COQUILLE_REVUE_WP must only hold a command and its options: quotes and backslashes are read, variables, \$(...), backquotes and the characters ; & | < > ( ) are not"
+else
+  WP_COMMAND=(wp)
+fi
+
+tail=()
+case $command in
+  preview) subcommand=apply tail=(--dry-run) ;;
+  set-status) subcommand=status ;;
+  *) subcommand=$command ;;
+esac
+
+# Strict mode: an option written after the command belongs to the command, never to WP-CLI itself.
+export WP_CLI_STRICT_ARGS_MODE=1
+exec "${WP_COMMAND[@]}" "--url=$url" coquille-revue "$subcommand" "${numbers[@]}" "${options[@]}" "${tail[@]}"

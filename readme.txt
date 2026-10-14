@@ -120,6 +120,8 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 * WP-CLI `apply`: the user chooses the form of a text stored with both straight and typographic quotes, and the text before a change is kept in a revision even when the post had none.
 * Sites without pretty permalinks: annotations now point to the annotated page (`?page_id=5`), and `wp coquille-revue locate` finds the text on it.
 * Claude Code companion: the clean-up never deletes for good, and the session data that Claude Code keeps on the computer is now documented.
+* Security, Claude Code companion: it reaches WP-CLI only through a checking script that refuses any other command or option. The companion 2.5.0 and 2.6.0 let the WP-CLI options `--exec` and `--require` through without asking: update it.
+* WP-CLI `apply`: an approved correction is applied only where its dry run showed it, and never twice.
 * Full list of changes: https://github.com/Atelier-4F-digital/coquille-revue/blob/main/CHANGELOG.md
 
 = 2.6.0 =
@@ -137,7 +139,7 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 
 = 2.7.0 =
 
-Per-site public or private mode on multisite. Update the Claude Code companion plugin to 2.7.0 to replace a single occurrence or list annotations by pages.
+Per-site public or private mode on multisite. Update the Claude Code companion plugin to 2.7.0: it closes a permission gap of 2.5.0 and 2.6.0, and replaces a single occurrence or lists annotations by pages.
 
 = 2.6.0 =
 

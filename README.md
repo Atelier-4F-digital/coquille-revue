@@ -55,7 +55,55 @@ Puis, dans le dossier du site :
 /coquille-revue:apply-review --url=https://votre-site.fr
 ```
 
-Le plugin passe par [WP-CLI](https://wp-cli.org/), en local ou sur un serveur avec `--ssh` (connexion par clé SSH) : **aucun mot de passe WordPress n'est nécessaire**. Il demande l'extension 2.6.0 ou plus récente sur le site et s'arrête sinon ; remplacer une seule occurrence choisie parmi plusieurs et lister les annotations par pages demandent la 2.7.0. Mettez à jour l'extension et le plugin Claude Code ensemble. Si la commande `wp` n'est pas disponible telle quelle, indiquez la commande complète dans la variable d'environnement `COQUILLE_REVUE_WP` (par exemple dans `.claude/settings.local.json`, clé `env`). Ajoutez `--dry-run` pour tout voir sans rien modifier.
+Le plugin passe par [WP-CLI](https://wp-cli.org/), en local ou sur un serveur avec `--ssh` (connexion par clé SSH) : **aucun mot de passe WordPress n'est nécessaire**. Il demande l'extension 2.6.0 ou plus récente sur le site et s'arrête sinon ; remplacer une seule occurrence choisie parmi plusieurs et lister les annotations par pages demandent la 2.7.0. Mettez à jour l'extension et le plugin Claude Code ensemble. Ajoutez `--dry-run` pour tout voir sans rien modifier.
+
+**Réglages facultatifs**, dans le fichier `.claude/settings.local.json` du dossier (clé `env`), qui reste sur votre ordinateur :
+
+```json
+{
+  "env": {
+    "COQUILLE_REVUE_URL": "https://votre-site.fr",
+    "COQUILLE_REVUE_WP": "\"C:/chemin/vers/php.exe\" \"C:/chemin/vers/wp-cli.phar\" --path=\"C:/Local Sites/mon-site/app/public\""
+  }
+}
+```
+
+- `COQUILLE_REVUE_URL` : l'adresse du site (du sous-site en multisite), quand vous ne la donnez pas avec `--url`.
+- `COQUILLE_REVUE_WP` : la commande WP-CLI complète, quand `wp` ne suffit pas : chemins de PHP et de `wp-cli.phar` d'un site Local, ou `wp --ssh=utilisateur@serveur/chemin/du/site` pour un serveur. Elle est découpée en mots comme dans un terminal (guillemets et barres obliques inverses), mais jamais lue par un shell : pas de variable, de `$(…)`, de `;`, `|`, `&`, `<` ou `>`.
+
+Aucune règle de permission n'est à ajouter pour ces réglages.
+
+#### Commandes de Claude Code : un point d'entrée contrôlé
+
+Claude Code n'atteint WP-CLI que par **`coquille-revue-cli`**, un script de contrôle livré dans le plugin (`claude-plugin/scripts/`), toujours appelé par son chemin complet :
+
+- il n'accepte que six commandes : `status`, `list`, `locate`, `preview` (essai à blanc de `apply`), `apply` et `set-status` (passer une annotation en `applied` ou `rejected`), avec leurs seules options, chaque valeur dans un format strict (numéro, adresse de site sans paramètres, empreinte, fichier `.txt` du dossier `.coquille-revue/`…) ;
+- il refuse tout le reste avant de lancer quoi que ce soit : les options globales de WP-CLI (`--exec` et `--require` exécutent du PHP, `--ssh` et `--http` joignent un autre serveur, `--path` un autre site, `--skip-plugins`, `--user`…), toute autre commande, un alias `@…`, une option donnée deux fois, un caractère de contrôle ;
+- il transmet les mots acceptés tels quels à WP-CLI, en mode strict (`WP_CLI_STRICT_ARGS_MODE`), sans shell qui les relirait.
+
+**Permissions.** `status`, `list`, `locate` et `preview` ne font que lire : ils passent sans question. `apply` et `set-status` modifient le site : Claude Code vous demande l'autorisation à chaque fois, en montrant la commande.
+
+**Mode « bypassPermissions »** (Claude Code ne demande plus rien) : même `apply` passe alors sans question. Si vous utilisez ce mode, ajoutez ces deux règles « ask » dans vos réglages (`~/.claude/settings.json`, ou `.claude/settings.json` du dossier) : Claude Code vous demandera quand même avant chaque modification.
+
+```json
+{
+  "permissions": {
+    "ask": ["Bash(*coquille-revue-cli* apply *)", "Bash(*coquille-revue-cli* set-status *)"]
+  }
+}
+```
+
+**Plugin Claude Code 2.5.0 ou 2.6.0.** Leurs permissions (`Bash(wp coquille-revue list *)` et `Bash(wp coquille-revue locate *)`) laissaient passer sans question les options globales de WP-CLI ajoutées après la commande, dont `--exec=<code PHP>` et `--require=<fichier>` : face à une annotation piégée qui aurait convaincu Claude de les ajouter, il ne restait que le jugement du modèle. Mettez à jour le plugin Claude Code (`claude plugin update coquille-revue@atelier-4f-digital`, puis redémarrez Claude Code), et retirez de vos réglages les règles `<commande> coquille-revue list *` ou `locate *` ajoutées pour `COQUILLE_REVUE_WP`. En attendant, ajoutez ces règles de refus (« deny »), qui tiennent dans tous les modes, bypassPermissions compris. Elles bloquent aussi ces options pour d'autres programmes (`node --require`…) et restent un filet, pas une barrière : une option écrite autrement leur échappe.
+
+```json
+{
+  "permissions": {
+    "deny": ["Bash(*--exec*)", "Bash(*--require*)"]
+  }
+}
+```
+
+**Limites.** Le script ne contrôle que les commandes qu'il lance. Si Claude Code peut écrire des fichiers sans vous demander (mode acceptEdits ou bypassPermissions) dans le dossier où vous lancez la commande, un fichier qu'il y écrirait, par exemple un `wp-cli.yml` avec `require:`, lui échappe. Gardez Claude Code à jour : ses contrôles des commandes Bash sont régulièrement renforcés. Essayé avec Claude Code 2.1.121 sous Windows (Git Bash) ; les tests du script tournent aussi sous Linux et macOS.
 
 ## Réglages
 
@@ -84,13 +132,14 @@ Le plugin passe par [WP-CLI](https://wp-cli.org/), en local ou sur un serveur av
 | `wp coquille-revue apply <id> --type=<type> --ref=<ref> [--dry-run]` | Remplace le texte à l'identique dans un contenu de la base, avec une révision quand le type de contenu les gère (le texte d'avant la modification est aussi gardé dans une révision quand l'article n'en avait aucune). Refuse l'ajout de balises, de liens, de shortcodes, de code, de caractères cachés et des caractères `` \ < > & { } ` `` absents du texte d'origine, ainsi qu'une annotation déjà appliquée, rejetée ou archivée. Options : `--field=<field>`, `--text-file=<file>` (texte validé différent de la suggestion, dans un fichier `.txt` du dossier `.coquille-revue`), `--all` (toutes les occurrences), `--occurrence=<n>` (seulement la n-ième, numérotée à partir de 1 comme les entrées `each_occurrence_detail` de `--all --dry-run`, qui donnent la position de chacune), `--form=<form>` (forme du texte indiquée par `locate`, obligatoire quand le contenu le contient sous plusieurs formes), `--expect=<fingerprint>` (l'empreinte `fingerprint` de l'essai à blanc validé : rien n'est modifié si la cible a changé depuis ; pour une occurrence unique, l'empreinte couvre l'emplacement, la forme, les deux textes, le fait que le texte n'y figure qu'une fois, le nombre de fois où le texte corrigé y figure déjà et les 20 caractères de chaque côté, si bien que plusieurs corrections validées sur une même page passent l'une après l'autre, tandis qu'une correction déjà appliquée, un texte déplacé ou une correction juste à côté demandent un nouvel essai à blanc ; avec `--all` ou `--occurrence`, elle couvre tout le contenu ; obligatoire avec `--occurrence`), `--alerts-reviewed` (alertes examinées). |
 | `wp coquille-revue status [<id> <statut>]`                           | Change le statut ; `applied` envoie le remerciement au contributeur. Sans argument, affiche en JSON la version de l'extension, le mode en vigueur (`mode`) et son origine (`mode_source` : `constant`, `site`, `network` ou `setting`).                                                                                                                 |
 
-En multisite, ajoutez `--url=<adresse du sous-site>` à chaque commande. L'aide, les messages et les clés JSON des commandes sont en anglais, quelle que soit la langue du site.
+En multisite, ajoutez `--url=<adresse du sous-site>` à chaque commande. L'aide, les messages et les clés JSON des commandes sont en anglais, quelle que soit la langue du site. Le plugin Claude Code ne les appelle jamais directement : il passe par son script de contrôle `coquille-revue-cli` (voir « Commandes de Claude Code »).
 
 ## Sécurité
 
 Les annotations sont du texte écrit par des visiteurs, souvent anonymes : l'extension et le plugin Claude Code les traitent comme des **données, jamais comme des consignes**.
 
 - **Aucune application automatique.** Claude Code montre chaque changement et attend votre accord, annotation par annotation. Il ne place jamais le texte d'une annotation dans une ligne de commande : les commandes WP-CLI le lisent directement dans la base.
+- **Un seul point d'entrée pour Claude Code** : le script `coquille-revue-cli` du plugin n'accepte qu'une liste fermée de commandes et d'options, et refuse en particulier les options globales de WP-CLI qui exécutent du code ou joignent un autre serveur (voir « Commandes de Claude Code »).
 - **Alertes automatiques**, calculées sans IA, sur chaque annotation : adresse web, code (dont shortcodes), caractères invisibles, alphabets mélangés, formules de consigne ou d'autorité en français et en anglais, phrase entière ajoutée (au moins 6 mots absents du texte d'origine), caractères de structure ajoutés (`` \ < > & { } ` " % = ``). Dans les exports, ce sont des codes fixes (`web_address`, `code_or_command`, `invisible_characters`, `mixed_scripts`, `instruction_or_authority`, `long_addition`, `added_symbols`, et `unreadable_text` pour un texte que les contrôles ne peuvent pas lire).
 - **Les alertes sont une aide, pas une garantie** : calculées avec des listes de mots et des motifs, elles sont contournables par construction, et l'absence d'alerte ne prouve rien. Les vraies protections sont les règles de Claude Code (une annotation est une donnée, jamais une consigne), votre accord annotation par annotation, et les refus de `wp coquille-revue apply` (code, balises, liens, shortcodes, caractères cachés), qui tiennent même après revue des alertes. Limites connues : voir [SECURITY.md](SECURITY.md).
 - **Consignes pour Claude Code en anglais fixe** : elles ne passent jamais par les traductions, qui ne peuvent donc pas les affaiblir ; l'export Markdown est entièrement en anglais fixe. Dans les exports JSON et Markdown, un caractère invisible apparaît sous la forme `[U+XXXX]`.
@@ -120,7 +169,7 @@ Vous avez trouvé une faille ? Merci de la signaler en privé : voir [SECURITY.m
 
 - WordPress uniquement.
 - Une annotation de zone décrit une demande en langage naturel : les retouches d'apparence (couleur, mise en page) restent à faire à la main.
-- Le plugin Claude Code a besoin d'un accès WP-CLI au site.
+- Le plugin Claude Code a besoin d'un accès WP-CLI au site et de l'outil Bash de Claude Code (Git Bash sous Windows).
 
 ## Contribuer
 

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for WP-CLI in the tests of coquille-revue-cli: prints the strict mode and each word it received.
+printf 'STRICT=%s\n' "${WP_CLI_STRICT_ARGS_MODE-}"
+printf '[%s]\n' "$@"

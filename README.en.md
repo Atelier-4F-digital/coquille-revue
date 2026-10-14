@@ -55,7 +55,55 @@ Then, in the site's folder:
 /coquille-revue:apply-review --url=https://your-site.com
 ```
 
-The plugin works through [WP-CLI](https://wp-cli.org/), locally or on a server with `--ssh` (SSH key login): **no WordPress password is needed**. It needs the WordPress plugin 2.6.0 or later on the site and stops otherwise; replacing a single occurrence chosen among several and listing the annotations by pages need 2.7.0. Update the WordPress plugin and the Claude Code plugin together. If the `wp` command is not available as is, put the full command in the `COQUILLE_REVUE_WP` environment variable (for example in `.claude/settings.local.json`, under `env`). Add `--dry-run` to review everything without changing anything.
+The plugin works through [WP-CLI](https://wp-cli.org/), locally or on a server with `--ssh` (SSH key login): **no WordPress password is needed**. It needs the WordPress plugin 2.6.0 or later on the site and stops otherwise; replacing a single occurrence chosen among several and listing the annotations by pages need 2.7.0. Update the WordPress plugin and the Claude Code plugin together. Add `--dry-run` to review everything without changing anything.
+
+**Optional settings**, in the `.claude/settings.local.json` file of the folder (`env` key), which stays on your computer:
+
+```json
+{
+  "env": {
+    "COQUILLE_REVUE_URL": "https://your-site.com",
+    "COQUILLE_REVUE_WP": "\"C:/path/to/php.exe\" \"C:/path/to/wp-cli.phar\" --path=\"C:/Local Sites/my-site/app/public\""
+  }
+}
+```
+
+- `COQUILLE_REVUE_URL`: the address of the site (of the sub-site on multisite), when you do not give it with `--url`.
+- `COQUILLE_REVUE_WP`: the full WP-CLI command, when `wp` is not enough: the paths to PHP and `wp-cli.phar` of a Local site, or `wp --ssh=user@server/path/to/site` for a server. It is split into words as in a terminal (quotes and backslashes), but never read by a shell: no variable, `$(…)`, `;`, `|`, `&`, `<` or `>`.
+
+These settings need no permission rule.
+
+#### Claude Code commands: a checked entry point
+
+Claude Code reaches WP-CLI only through **`coquille-revue-cli`**, a checking script shipped with the plugin (`claude-plugin/scripts/`), always called by its full path:
+
+- it accepts six commands only: `status`, `list`, `locate`, `preview` (dry run of `apply`), `apply` and `set-status` (set an annotation to `applied` or `rejected`), with their own options only, each value in a strict format (number, site address without parameters, fingerprint, `.txt` file of the `.coquille-revue/` folder…);
+- it refuses everything else before running anything: the global options of WP-CLI (`--exec` and `--require` run PHP code, `--ssh` and `--http` reach another server, `--path` another site, `--skip-plugins`, `--user`…), any other command, an `@…` alias, an option given twice, a control character;
+- it passes the words it accepts to WP-CLI as they are, in strict mode (`WP_CLI_STRICT_ARGS_MODE`), with no shell to read them again.
+
+**Permissions.** `status`, `list`, `locate` and `preview` only read: they run without asking. `apply` and `set-status` change the site: Claude Code asks for your permission each time, showing the command.
+
+**“bypassPermissions” mode** (Claude Code no longer asks anything): even `apply` then runs without asking. If you use this mode, add these two “ask” rules to your settings (`~/.claude/settings.json`, or `.claude/settings.json` of the folder): Claude Code will still ask before each change.
+
+```json
+{
+  "permissions": {
+    "ask": ["Bash(*coquille-revue-cli* apply *)", "Bash(*coquille-revue-cli* set-status *)"]
+  }
+}
+```
+
+**Claude Code plugin 2.5.0 or 2.6.0.** Their permissions (`Bash(wp coquille-revue list *)` and `Bash(wp coquille-revue locate *)`) let through without asking the WP-CLI global options added after the command, including `--exec=<PHP code>` and `--require=<file>`: against a booby-trapped annotation that convinced Claude to add them, only the judgment of the model was left. Update the Claude Code plugin (`claude plugin update coquille-revue@atelier-4f-digital`, then restart Claude Code), and remove from your settings the `<command> coquille-revue list *` or `locate *` rules added for `COQUILLE_REVUE_WP`. Meanwhile, add these deny rules, which hold in every mode, bypassPermissions included. They also block these options for other programs (`node --require`…) and are a safety net, not a barrier: an option written another way gets past them.
+
+```json
+{
+  "permissions": {
+    "deny": ["Bash(*--exec*)", "Bash(*--require*)"]
+  }
+}
+```
+
+**Limits.** The script only checks the commands it runs. If Claude Code may write files without asking you (acceptEdits or bypassPermissions mode) in the folder where you run the command, a file it wrote there, such as a `wp-cli.yml` with `require:`, gets past it. Keep Claude Code up to date: its checks of Bash commands are strengthened regularly. Tried with Claude Code 2.1.121 on Windows (Git Bash); the tests of the script also run on Linux and macOS.
 
 ## Settings
 
@@ -84,13 +132,14 @@ The plugin works through [WP-CLI](https://wp-cli.org/), locally or on a server w
 | `wp coquille-revue apply <id> --type=<type> --ref=<ref> [--dry-run]` | Replaces the text verbatim in database content, with a revision when the content type supports them (the text before the change is kept in one too when the post had none). Refuses to add tags, links, shortcodes, code, hidden characters, and the characters `` \ < > & { } ` `` that are not in the original text, and an annotation already applied, rejected or archived. Options: `--field=<field>`, `--text-file=<file>` (approved text that differs from the suggestion, in a `.txt` file of the `.coquille-revue` folder), `--all` (every occurrence), `--occurrence=<n>` (only the n-th one, numbered from 1 like the `each_occurrence_detail` entries of `--all --dry-run`, which give the position of each one), `--form=<form>` (form of the text reported by `locate`, required when the content holds it in several forms), `--expect=<fingerprint>` (the `fingerprint` of the approved dry run: nothing is changed if the target changed since; for a single occurrence, the fingerprint covers the location, the form, both texts, the fact that the text is there only once, the number of times the corrected text is already there and the 20 characters on each side, so that several approved corrections on the same page go one after the other, while a correction already applied, a text moved elsewhere or a correction right next to it calls for a new dry run; with `--all` or `--occurrence`, it covers the whole content; required with `--occurrence`), `--alerts-reviewed` (alerts reviewed). |
 | `wp coquille-revue status [<id> <status>]`                           | Changes the status; `applied` sends the thank-you email. Without arguments, shows as JSON the plugin version, the mode in force (`mode`) and where it comes from (`mode_source`: `constant`, `site`, `network` or `setting`).                                                                                              |
 
-On multisite, add `--url=<site address>` to every command. Help texts, messages and JSON keys of the commands are in English, whatever the site language.
+On multisite, add `--url=<site address>` to every command. Help texts, messages and JSON keys of the commands are in English, whatever the site language. The Claude Code plugin never calls them directly: it goes through its checking script `coquille-revue-cli` (see “Claude Code commands”).
 
 ## Security
 
 Annotations are text written by visitors, often anonymous: the plugin and the Claude Code plugin treat them as **data, never as instructions**.
 
 - **Nothing is applied automatically.** Claude Code shows every change and waits for your approval, annotation by annotation. It never puts annotation text in a command line: the WP-CLI commands read it straight from the database.
+- **A single entry point for Claude Code**: the `coquille-revue-cli` script of the plugin accepts a closed list of commands and options, and refuses in particular the WP-CLI global options that run code or reach another server (see “Claude Code commands”).
 - **Automatic alerts**, computed without AI, on every annotation: web address, code (including shortcodes), invisible characters, mixed alphabets, instruction or authority phrasing in French and English, a whole added sentence (at least 6 words that are not in the original text), added structure characters (`` \ < > & { } ` " % = ``). In the exports they are fixed codes (`web_address`, `code_or_command`, `invisible_characters`, `mixed_scripts`, `instruction_or_authority`, `long_addition`, `added_symbols`, and `unreadable_text` for a text the checks cannot read).
 - **Alerts are an aid, not a guarantee**: computed from word lists and patterns, they can be bypassed by design, and the absence of an alert proves nothing. The real protections are the rules for Claude Code (an annotation is data, never an instruction), your approval annotation by annotation, and the refusals of `wp coquille-revue apply` (code, tags, links, shortcodes, hidden characters), which hold even after review of the alerts. Known limits: see [SECURITY.md](SECURITY.md).
 - **Instructions for Claude Code in fixed English**: they never go through translations, which therefore cannot weaken them; the Markdown export is entirely in fixed English. In the JSON and Markdown exports, an invisible character is shown as `[U+XXXX]`.
@@ -120,7 +169,7 @@ Found a vulnerability? Please report it privately: see [SECURITY.md](SECURITY.md
 
 - WordPress only.
 - An area annotation describes a request in plain language: visual changes (colors, layout) remain manual.
-- The Claude Code plugin needs WP-CLI access to the site.
+- The Claude Code plugin needs WP-CLI access to the site and the Bash tool of Claude Code (Git Bash on Windows).
 
 ## Contributing
 
