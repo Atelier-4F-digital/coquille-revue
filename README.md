@@ -83,7 +83,7 @@ Claude Code n'atteint WP-CLI que par **`coquille-revue-cli`**, un script de cont
 
 **Permissions.** `status`, `list`, `locate` et `preview` ne font que lire : ils passent sans question. `apply` et `set-status` modifient le site : Claude Code vous demande l'autorisation à chaque fois, en montrant la commande.
 
-**Mode « bypassPermissions »** (Claude Code ne demande plus rien) : même `apply` passe alors sans question. Si vous utilisez ce mode, ajoutez ces deux règles « ask » dans vos réglages (`~/.claude/settings.json`, ou `.claude/settings.json` du dossier) : Claude Code vous demandera quand même avant chaque modification.
+**Mode « bypassPermissions »** (Claude Code ne demande plus rien) : même `apply` passe alors sans question, tout comme une commande `wp` ou `php` que Claude écrirait directement, sans passer par le script : seules les consignes de la skill l'en empêchent. Pour traiter des annotations, lancez plutôt Claude Code dans le mode par défaut (`claude --permission-mode default`). Si vous gardez ce mode, ajoutez au moins ces deux règles « ask » dans vos réglages (`~/.claude/settings.json`, ou `.claude/settings.json` du dossier) : Claude Code vous demandera quand même avant chaque modification faite par le script.
 
 ```json
 {
