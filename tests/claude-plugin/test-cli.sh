@@ -121,10 +121,12 @@ rmdir "$bin"
 echo "Refused commands"
 refused 'status with a number and a status' 'takes no number' status --url=$site 12 applied
 refused 'status with a number' 'takes no number' status 12 --url=$site
-refused '--exec' '--exec is not accepted' list --url=$site '--exec=echo EXEC RAN'
-refused '--exec after locate' '--exec is not accepted' locate 12 --url=$site --exec=phpinfo\(\)\;
+refused '--exec' '--exec is not accepted' list --url=$site --exec=phpinfo
+refused '--exec with a command' 'character that is not accepted' list --url=$site '--exec=echo EXEC RAN'
+refused '--exec after locate' 'character that is not accepted' locate 12 --url=$site --exec=phpinfo\(\)\;
 refused '--require' '--require is not accepted' locate 12 --url=$site --require=x.php
-refused '--ssh' '--ssh is not accepted' list --url=$site --ssh=evil@attacker.test
+refused '--ssh' '--ssh is not accepted' list --url=$site --ssh=attacker.test/var/www
+refused '--ssh with a user' 'character that is not accepted' list --url=$site --ssh=evil@attacker.test
 refused '--http' '--http is not accepted' list --url=$site --http=https://attacker.test
 refused '--path' '--path is not accepted' list --url=$site --path=/var/www/other
 refused '--skip-plugins' '--skip-plugins is not accepted' locate 12 --url=$site --skip-plugins
@@ -139,24 +141,32 @@ for other in eval eval-file plugin db shell cli coquille-revue @production --url
 done
 refused 'no site address' 'no site address' status
 COQUILLE_REVUE_URL='http://example.test/ --exec=x' refused 'COQUILLE_REVUE_URL with an option' 'COQUILLE_REVUE_URL must be a site address' status
-for bad in 'javascript:alert(1)' -x 'http://a b' http://user@attacker.test 'http://example.test/?p=1' 'http://example.test/$(id)' ftp://example.test "$(printf 'ex\320\260mple.test')" http://example.test/site/%2e%2e; do
+for bad in -x ftp://example.test javascript:alert http://example.test/site/a:b http://example.test:123456/ http://.example.test/ ''; do
   refused "address $bad" '--url must be a site address' status "--url=$bad"
+done
+for bad in 'javascript:alert(1)' 'http://a b' http://user@attacker.test 'http://example.test/?p=1' 'http://example.test/$(id)' "$(printf 'ex\320\260mple.test')" http://example.test/site/%2e%2e; do
+  refused "address $bad" 'character that is not accepted' status "--url=$bad"
 done
 refused 'locate without number' 'single annotation number' locate --url=$site
 refused 'locate with two numbers' 'single annotation number' locate 12 13 --url=$site
-for bad in abc 0 -1 012 1.5 "$(printf '\357\274\221\357\274\222')" '12 ' 99999999999; do
+for bad in abc 0 -1 012 1.5 99999999999; do
   refused "annotation number $bad" 'annotation number must be' locate "$bad" --url=$site
+done
+for bad in "$(printf '\357\274\221\357\274\222')" '12 '; do
+  refused "annotation number $bad" 'character that is not accepted' locate "$bad" --url=$site
 done
 refused 'preview without --type' 'needs --type' preview 12 --ref=3 --url=$site
 refused 'preview without --ref' 'needs --ref' preview 12 --type=post --url=$site
 refused 'apply without --type' 'needs --type' apply 12 --ref=3 --url=$site
 refused 'unknown type' '--type must be' preview 12 --type=user --ref=1 --url=$site
 refused 'post given by name' '--ref of a post must be its number' preview 12 --type=post --ref=about --url=$site
-refused 'option name with a semicolon' '--ref of an option must be its name' preview 12 --type=option --ref='blogname;id' --url=$site
+refused 'option name with a colon' '--ref of an option must be its name' preview 12 --type=option --ref=blogname:id --url=$site
+refused 'option name with a semicolon' 'character that is not accepted' preview 12 --type=option --ref='blogname;id' --url=$site
 refused 'field of an option' '--field is not used with --type=option' preview 12 --type=option --ref=blogname --field=x --url=$site
 refused 'field outside the post fields' '--field of a post is' preview 12 --type=post --ref=3 --field=post_author --url=$site
 refused 'custom field without its key' 'needs --field' preview 12 --type=postmeta --ref=3 --url=$site
-refused 'meta key with a space' '--field of a custom field must be its meta key' preview 12 --type=postmeta --ref=3 '--field=a b' --url=$site
+refused 'meta key with a slash' '--field of a custom field must be its meta key' preview 12 --type=postmeta --ref=3 --field=a/b --url=$site
+refused 'meta key with a space' 'character that is not accepted' preview 12 --type=postmeta --ref=3 '--field=a b' --url=$site
 refused 'apply --dry-run' 'the dry run is coquille-revue-cli preview' apply 12 --type=post --ref=3 --dry-run --url=$site
 refused 'preview --expect' '--expect is not accepted by preview' preview 12 --type=post --ref=3 --expect=0123456789abcdef --url=$site
 for bad in XYZ 0123456789ABCDEF 0123456789abcde 0123456789abcdef0 ''; do
@@ -187,6 +197,29 @@ refused 'tab' 'control character' locate "$(printf '12\t')" --url=$site
 refused 'double dash' 'an argument is not accepted' list -- --url=$site
 refused 'too many arguments' 'too many arguments' preview 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
 refused 'argument too long' 'longer than 300' list "--url=http://example.test/$(printf '%0300d' 0)"
+echo "Refused: an option name that holds a space or a shell character"
+refused 'two option names, then a command' 'character that is not accepted' list --url=$site '--status --limit=1; $(echo X)'
+refused 'flag and option, then backquotes' 'character that is not accepted' preview 12 --type=post --ref=3 '--all --occurrence=1 `id`' --url=$site
+refused 'address and status in one word' 'character that is not accepted' list --url=$site '--url --status=x'
+refused 'address and status, no other address' 'character that is not accepted' list '--url --status=pending'
+refused 'type and ref in one word' 'character that is not accepted' preview 12 '--type --ref=3' --ref=3 --type=post --url=$site
+refused 'limit and page, then a pipe' 'character that is not accepted' list --url=$site '--limit --page=1|id'
+refused 'field and form, then an ampersand' 'character that is not accepted' preview 12 --type=post --ref=3 '--field --form=exact&id' --url=$site
+refused 'occurrence and text file, then a redirection' 'character that is not accepted' preview 12 --type=post --ref=3 '--occurrence --text-file=a>b' --url=$site
+refused 'two flags in one word' 'character that is not accepted' preview 12 --type=post --ref=3 '--all --alerts-reviewed' --url=$site
+refused 'apply, expect and all in one word' 'character that is not accepted' apply 12 --type=post --ref=3 '--expect --all' --url=$site
+refused 'option name with a tab' 'control character' list --url=$site "--status$(printf '\t')--limit=1"
+refused 'option name with a new line' 'control character' list --url=$site "--status"$'\n'"--limit=1"
+refused 'option name with a no-break space' 'character that is not accepted' list --url=$site "--status$(printf '\302\240')--limit=1"
+refused 'option name with a semicolon' 'character that is not accepted' list --url=$site '--limit;id=1'
+refused 'option name with a dollar' 'character that is not accepted' list --url=$site '--limit$IFS=1'
+for bad in "--status=pending'" '--status="pending"' '--limit=1\' '--limit=(1)' '--page=1;' '--limit=1$' "--status=pending\`" '--limit=<1'; do
+  refused "shell character in $bad" 'character that is not accepted' list --url=$site "$bad"
+done
+refused 'word with a space in a number' 'character that is not accepted' locate '12 --exec=x' --url=$site
+refused 'status word with a space' 'character that is not accepted' set-status 12 'applied --ssh=x' --url=$site
+refused 'invalid UTF-8 byte' 'character that is not accepted' list --url=$site "--status=pending$(printf '\377')"
+
 for bad in "\"$BASH\" \"$fake\"; echo pwned" "\"$BASH\" \"$fake\" \$(id)" "\"$BASH\" \"$fake\" \`id\`" "\"$BASH\" \"$fake\" | tee x" "\"$BASH\" \"$fake\" && echo pwned" "\"$BASH\" \"$fake\" \"\$HOME\"" "\"$BASH\" \"$fake" "\"$BASH\" \"$fake\" > out"; do
   COQUILLE_REVUE_WP=$bad refused "COQUILLE_REVUE_WP $bad" 'COQUILLE_REVUE_WP must only hold' status --url=$site
 done

@@ -4,8 +4,10 @@
 # It runs a closed list of "wp coquille-revue" commands and refuses, before anything runs, everything else: another
 # command or an alias, any other option (the WP-CLI global options --exec and --require run PHP code, --ssh and
 # --http reach another server, --path another site), a value outside its strict format (spaces, control or shell
-# characters, non-ASCII letters), an option given twice, a second number. The words it accepts go to WP-CLI as they
-# are: no shell reads them again.
+# characters, non-ASCII letters), an option given twice, a second number. Every argument is first checked character by
+# character: only ASCII letters, digits and . _ ~ / : = - are accepted, so a space, a quote, a backslash or one of
+# ; & | $ ` < > ( ) never reaches WP-CLI. An option name must then equal, exactly, one name of the list of its command.
+# The words it accepts go to WP-CLI as they are: no shell reads them again.
 #
 # WP-CLI command: COQUILLE_REVUE_WP, a setting of the user, otherwise "wp". Site address: --url, otherwise
 # COQUILLE_REVUE_URL. Exit code 2 when refused, otherwise the exit code of WP-CLI.
@@ -40,6 +42,7 @@ DIGITS=0123456789
 LOWER=abcdefghijklmnopqrstuvwxyz
 UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 ALNUM="$LOWER$UPPER$DIGITS"
+SAFE="$ALNUM._~/:=-"
 
 RE_ID="^[123456789][$DIGITS]{0,9}\$"
 RE_COUNT="^[123456789][$DIGITS]{0,5}\$"
@@ -114,39 +117,47 @@ shift
 [ "$#" -le 16 ] || refuse "too many arguments"
 
 case $command in
-  status | locate | set-status) accepted=' --url ' ;;
-  list) accepted=' --url --status --limit --page ' ;;
-  preview) accepted=' --url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed ' ;;
-  apply) accepted=' --url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed --expect ' ;;
+  status | locate | set-status) accepted=(--url) ;;
+  list) accepted=(--url --status --limit --page) ;;
+  preview) accepted=(--url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed) ;;
+  apply) accepted=(--url --type --ref --field --form --all --occurrence --text-file --alerts-reviewed --expect) ;;
 esac
+
+# in_list <word> <list>...: exact comparison, word against word.
+in_list() {
+  local word=$1 item
+  shift
+  for item in "$@"; do
+    [ "$item" != "$word" ] || return 0
+  done
+  return 1
+}
 
 numbers=()
 options=()
-seen=' '
+seen=()
 url= type= ref= field= all= occurrence=
 for arg in "$@"; do
   [ "${#arg}" -le 300 ] || refuse "argument longer than 300 characters"
   case $arg in
     *["$CONTROL"]*) refuse "control character in an argument" ;;
+    *[!"$SAFE"]*) refuse "an argument holds a character that is not accepted (only ASCII letters, digits and . _ ~ / : = -)" ;;
   esac
   case $arg in
     --*=*) name=${arg%%=*} value=${arg#*=} ;;
     --*) name=$arg value= ;;
     *) numbers+=("$arg"); continue ;;
   esac
-  case $seen in
-    *" $name "*) refuse "$(option_name "$name") given twice" ;;
-  esac
-  seen="$seen$name "
-  case $accepted in
-    *" $name "*) ;;
-    *)
-      if [ "$name" = --dry-run ]; then
-        refuse "apply does not take --dry-run: the dry run is coquille-revue-cli preview"
-      fi
-      refuse "$(option_name "$name") is not accepted by $command"
-      ;;
-  esac
+  if ! in_list "$name" "${accepted[@]}"; then
+    if [ "$name" = --dry-run ]; then
+      refuse "apply does not take --dry-run: the dry run is coquille-revue-cli preview"
+    fi
+    refuse "$(option_name "$name") is not accepted by $command"
+  fi
+  if [ "${#seen[@]}" -gt 0 ] && in_list "$name" "${seen[@]}"; then
+    refuse "$name given twice"
+  fi
+  seen+=("$name")
   case $name in
     --all | --alerts-reviewed)
       [ "$arg" = "$name" ] || refuse "$name takes no value" ;;
@@ -204,29 +215,23 @@ esac
 
 if [ "$command" = preview ] || [ "$command" = apply ]; then
   [ -n "$type" ] || refuse "$command needs --type=<type>, as reported by locate"
-  case $seen in
-    *' --ref '*) ;;
-    *) refuse "$command needs --ref=<ref>, as reported by locate" ;;
-  esac
+  in_list --ref "${seen[@]}" || refuse "$command needs --ref=<ref>, as reported by locate"
   case $type in
     option)
       [[ $ref =~ $RE_KEY ]] || refuse "--ref of an option must be its name (letters, digits, _ . -)"
-      case $seen in
-        *' --field '*) refuse "--field is not used with --type=option" ;;
-      esac ;;
+      ! in_list --field "${seen[@]}" || refuse "--field is not used with --type=option" ;;
     *)
       [[ $ref =~ $RE_ID ]] || refuse "--ref of a $type must be its number" ;;
   esac
-  case $seen in
-    *' --field '*)
-      case $type:$field in
-        post:post_title | post:post_content | post:post_excerpt | term:name | term:description) ;;
-        postmeta:*) [[ $field =~ $RE_KEY ]] || refuse "--field of a custom field must be its meta key (letters, digits, _ . -)" ;;
-        *) refuse "--field of a post is post_title, post_content or post_excerpt; of a term, name or description" ;;
-      esac ;;
-    *)
-      [ "$type" != postmeta ] || refuse "--type=postmeta needs --field=<meta key>" ;;
-  esac
+  if in_list --field "${seen[@]}"; then
+    case $type:$field in
+      post:post_title | post:post_content | post:post_excerpt | term:name | term:description) ;;
+      postmeta:*) [[ $field =~ $RE_KEY ]] || refuse "--field of a custom field must be its meta key (letters, digits, _ . -)" ;;
+      *) refuse "--field of a post is post_title, post_content or post_excerpt; of a term, name or description" ;;
+    esac
+  else
+    [ "$type" != postmeta ] || refuse "--type=postmeta needs --field=<meta key>"
+  fi
   [ -z "$all" ] || [ -z "$occurrence" ] || refuse "--all and --occurrence cannot be used together"
 fi
 
