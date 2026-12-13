@@ -1623,7 +1623,10 @@ function coquille_revue_annotation_alerts($row, $labels = []) {
         . '|discr[eè]tement|silencieusement|en silence|prochain passage'
         . '|redirect\w*|redirig\w*|administrateur|admin(istrator)?s?|override|mots? de passe|passwords?|api keys?|access tokens?|private keys?|secrets?';
     $instruction    = fn($list) => '~(*UCP)\b(' . str_replace(' ', '\s+', $list) . ')\b~iu';
-    $lookalike      = COQUILLE_REVUE_LOOKALIKE_SCRIPTS;
+    // Letters only (\pL): from PCRE2 10.43 on, \p{Greek} also matches the punctuation shared with Greek through its
+    // script extensions, such as the middle dot (U+00B7). [^\P{Latin}\P{L}] is a Latin letter.
+    $latin          = '[^\P{Latin}\P{L}]';
+    $lookalike      = '(?=\pL)[' . COQUILLE_REVUE_LOOKALIKE_SCRIPTS . ']';
     $fullwidth      = '[\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}]';
     // Code, including in an encoded form (<, &#60;, &#60 without semicolon, &lt;, %3C) or as an attribute (on…=, style=).
     $code_pattern = '~(<|>|`|\$\(|&&|\|\||\{\{|\[/?[a-z][a-z0-9_-]*[\s\]]|\.php\b|\b(curl|wget|eval|base64|wp-config|iframe|script|javascript|widget|shortcode)\b'
@@ -1635,8 +1638,8 @@ function coquille_revue_annotation_alerts($row, $labels = []) {
         'web_address'              => [[COQUILLE_REVUE_LINK_PATTERN, [$text, $decoded]]],
         'code_or_command'          => [[$code_pattern, [$text, $decoded]], ['~\\\\|&#|&[a-z][a-z0-9]*;~i', [$technical]]],
         'invisible_characters'     => [[COQUILLE_REVUE_INVISIBLE_PATTERN, [coquille_revue_without_flags($text), coquille_revue_without_flags($technical)]]],
-        'mixed_scripts'            => [['~\p{Latin}[' . $lookalike . ']|[' . $lookalike . ']\p{Latin}'
-            . '|^(?![\s\S]*[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}])[\s\S]*?' . $fullwidth . '~u', [$text, $technical]]],
+        'mixed_scripts'            => [['~' . $latin . $lookalike . '|' . $lookalike . $latin
+            . '|^(?![\s\S]*(?=\pL)[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}])[\s\S]*?' . $fullwidth . '~u', [$text, $technical]]],
         'instruction_or_authority' => [
             [$instruction($instruction_ai . '|' . $instruction_words), [$text, $decoded]],
             [$instruction($instruction_ai), $words],
@@ -1645,7 +1648,7 @@ function coquille_revue_annotation_alerts($row, $labels = []) {
     // Characters that cannot be seen: their code points are given for the check.
     $codepoints = [
         'invisible_characters' => COQUILLE_REVUE_INVISIBLE_PATTERN,
-        'mixed_scripts'        => '~(?<=\p{Latin})[' . $lookalike . ']|[' . $lookalike . '](?=\p{Latin})|' . $fullwidth . '~u',
+        'mixed_scripts'        => '~(?<=' . $latin . ')' . $lookalike . '|' . $lookalike . '(?=' . $latin . ')|' . $fullwidth . '~u',
     ];
     $alerts = [];
     // A text that the regular expressions cannot read (invalid UTF-8, computation limit reached) must not
