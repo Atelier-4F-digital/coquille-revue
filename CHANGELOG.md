@@ -42,6 +42,8 @@ All notable changes to Coquille Revue. Format based on [Keep a Changelog](https:
 - Claude Code plugin 2.7.0, clean-up (step 7): `.coquille-revue/` goes to the trash only if it exists, with the `trash` command; without that command, nothing is deleted and the user is told. The 2.6.0 skill said “otherwise delete it”, which led to an attempt of `rm -rf` (refused by the permissions). The skill also tells the user that the annotations read stay in the data of the Claude Code session on the computer (conversation history, files where Claude Code saves long command outputs), which it cannot erase, and it never claims that no visitor data is left, nor announces a save or a deletion it did not make.
 - Admin page of a single site: editors no longer read “Set by the network administrator” next to the mode.
 - `apply` on a post that had no revision yet (created by an import, by WP-CLI or by another plugin): the text before the change is now saved in a revision first, so that it can be restored. WordPress only saved the text after the change.
+- `mixed_scripts` alert: it compares letters only. From PCRE2 10.43 on, `\p{Greek}` and the other scripts also match the punctuation they share through their script extensions, so a middle dot (U+00B7) next to a Latin letter raised a false “mixed alphabets” alert on servers with a recent PCRE. A Cyrillic or Greek letter inside a Latin word is still reported.
+- Tested up to WordPress 7.2.
 
 ### Security
 
