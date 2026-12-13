@@ -2,7 +2,7 @@
 
 All notable changes to Coquille Revue. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/). Entries are written in English from version 2.6.0 on.
 
-## [2.7.0] — Unreleased
+## [2.7.0] — 2026-12-13
 
 ### Added
 
@@ -47,9 +47,10 @@ All notable changes to Coquille Revue. Format based on [Keep a Changelog](https:
 
 - **Claude Code plugin 2.7.0: WP-CLI only through a checking script.** The `allowed-tools` of `/coquille-revue:apply-review` 2.5.0 and 2.6.0, `Bash(wp coquille-revue list *)` and `Bash(wp coquille-revue locate *)`, let through without asking any WP-CLI global option added after the command: `--exec=<PHP code>` and `--require=<file>` run PHP code on the site, `--ssh` and `--http` reach another server. Against a booby-trapped annotation that convinced Claude to add one of them, only the judgment of the model was left. From 2.7.0 on, the skill reaches WP-CLI only through `claude-plugin/scripts/coquille-revue-cli`, always called by its full path (`${CLAUDE_PLUGIN_ROOT}`), never looked up in the PATH:
   - it accepts `status`, `list`, `locate`, `preview` (the dry run of `apply`), `apply` and `set-status <id> applied|rejected`, with their own options only, each value in a strict format (whole numbers, site address without parameters, 16-character fingerprint, `.txt` file of `.coquille-revue/`, closed lists), and refuses with exit code 2, before running anything, any other command, option or alias, an option given twice, an extra word and control characters;
+  - every argument is first checked character by character: only ASCII letters, digits and `. _ ~ / : = -` are accepted, so a space, a quote, a backslash or one of `` ; & | $ ` < > ( ) `` never reaches WP-CLI; an option name must then equal, exactly, one name of the list of its command;
   - it runs `wp`, or the command of `COQUILLE_REVUE_WP`, split into words as a shell would but never run by one, with `--url` first (`--url`, otherwise `COQUILLE_REVUE_URL`) and `WP_CLI_STRICT_ARGS_MODE=1`, and passes the words it accepts as they are;
   - the skill lets only `status`, `list`, `locate` and `preview` run without asking; `apply` and `set-status` always ask, and no rule with a wildcard before the WP-CLI command is left. The permissions that the README asked to add for `COQUILLE_REVUE_WP` are no longer needed;
-  - 127 cases of the script (words passed on, refusals) in `tests/claude-plugin/test-cli.sh`, run by the CI on Linux, macOS (bash 3.2 of the system too) and Windows;
+  - 162 cases of the script (words passed on, refusals) in `tests/claude-plugin/test-cli.sh`, run by the CI on Linux, macOS (bash 3.2 of the system too) and Windows;
   - the README gives deny rules for those who keep the Claude Code plugin 2.6.0; for the bypassPermissions mode, where Claude Code asks nothing and the script cannot stop a `wp` or `php` command written directly, it advises the default mode and gives “ask” rules; the rules for Claude Code in the exports add that no WP-CLI option is ever added to the commands.
 
 ## [2.6.0] — 2026-10-12
